@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process'
-import {randomBytes,X509Certificate} from 'node:crypto'
+import {randomBytes,X509Certificate,createHmac} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import net from 'node:net'
 import tls from 'node:tls'
@@ -34,9 +34,11 @@ function track(set,s){
   s.on('error',()=>s.destroy())
   return s
 }
-async function issue(key,secret,room,name,owner=false){
+async function issue(key,secret,room,name,owner=false,resume){
   if(typeof name!=='string'||!name.trim()||name.length>48)throw Error('Имя')
-  const token=new AccessToken(key,secret,{identity:owner?'host':id(),name,ttl:'5m'})
+  if(resume!==undefined&&(typeof resume!=='string'||!/^[a-f0-9]{64}$/.test(resume)))throw Error('Неверная сессия')
+  const identity=owner?'host':resume?createHmac('sha256',secret).update('guest/'+resume).digest('hex'):id()
+  const token=new AccessToken(key,secret,{identity,name,ttl:'5m'})
   token.addGrant({room,roomJoin:true,canPublish:true,canSubscribe:true,canPublishData:true,canUpdateOwnMetadata:true})
   return token.toJwt()
 }
@@ -47,13 +49,14 @@ export async function hostRoom(binary,ip,room,name,port=defaultPort,stun=[]){
   const key=id(),secret=id(),sockets=new Set()
   const pair=await generate([{name:'commonName',value:'MD Call'}],{keySize:2048,algorithm:'sha256'})
   const pin=fingerprint(pair.cert)
+  const canonical=advertised+(port===defaultPort?'':':'+port)+'/'+pin
   const probe=net.createServer()
   const signal=await listen(probe,loop)
   await new Promise(resolve=>probe.close(resolve))
   let child,failed=false
   let active=true
   const gateway=tls.createServer({key:pair.private,cert:pair.cert,minVersion:'TLSv1.3',
-    ALPNProtocols:['md-join','md-rtc','md-check'],handshakeTimeout:5000},socket=>{
+    ALPNProtocols:['md-join-v2','md-join','md-rtc','md-check','md-media'],handshakeTimeout:5000},socket=>{
     socket.setTimeout(5000,()=>socket.destroy())
     let buffer=Buffer.alloc(0)
     function receive(chunk){
@@ -65,33 +68,54 @@ export async function hostRoom(binary,ip,room,name,port=defaultPort,stun=[]){
         return socket.end(active?'active':'ready')
       }
       if(!active)return socket.destroy()
-      if(socket.alpnProtocol==='md-rtc'){
+      if(socket.alpnProtocol==='md-rtc'||socket.alpnProtocol==='md-media'){
         socket.off('data',receive);socket.setTimeout(0)
-        const upstream=net.connect(signal,loop)
+        const upstream=net.connect(socket.alpnProtocol==='md-media'?port+1:signal,loop)
         upstream.write(buffer.subarray(32))
         relay(socket,upstream)
-      }else if(socket.alpnProtocol==='md-join'){
+      }else if(['md-join','md-join-v2'].includes(socket.alpnProtocol)){
         if(buffer.length>512)return socket.destroy()
         if(!buffer.includes(10))return
         socket.off('data',receive)
         try{
           const guest=JSON.parse(buffer.subarray(32).toString())
-          issue(key,secret,room,guest).then(jwt=>socket.end(jwt)).catch(()=>socket.destroy())
+          const v2=socket.alpnProtocol==='md-join-v2'
+          issue(key,secret,room,v2?guest.name:guest,false,v2?guest.resume:undefined).then(jwt=>socket.end(v2?JSON.stringify({jwt,canonical}):jwt)).catch(()=>socket.destroy())
         }catch{socket.destroy()}
       }else socket.destroy()
     }
     socket.on('error',()=>socket.destroy())
     socket.on('data',receive)
   })
+  // DHT sessions must remain reachable if the original Wi-Fi address disappears.
+  const inside=net.createServer(s=>gateway.emit('connection',s))
+  inside.maxConnections=256
   gateway.maxConnections=256
   gateway.on('connection',s=>track(sockets,s))
+  let extra,closed=false
+  async function rebind(address){
+    if(extra?.listening)extra.close()
+    extra=null
+    if(address!==ip){
+      const next=net.createServer(s=>gateway.emit('connection',s))
+      next.maxConnections=256
+      await listen(next,address,port)
+      if(closed){next.close();return null}
+      extra=next
+    }
+    return address+(port===defaultPort?'':':'+port)+'/'+pin
+  }
   function close(){
+    closed=true
+    if(extra?.listening)extra.close()
+    if(inside.listening)inside.close()
     if(gateway.listening)gateway.close()
     for(const s of sockets)s.destroy()
     if(child?.pid&&child.exitCode===null&&!child.signalCode)child.kill('SIGKILL')
   }
   try{
     await listen(gateway,ip,port)
+    const internalPort=stun.length?await listen(inside,loop):null
     const config={port:signal,bind_addresses:[loop],keys:{[key]:secret},room:{max_participants:50},
       rtc:{node_ip:advertised,advertise_internal_ip:advertised!==ip,use_external_ip:false,udp_port:port+2,tcp_port:port+1,enable_loopback_candidate:ip===loop}}
     if(stun.length&&!process.env.MD_PUBLIC_IP){
@@ -110,7 +134,7 @@ export async function hostRoom(binary,ip,room,name,port=defaultPort,stun=[]){
       if(failed)break
       const ok=await fetch('http://'+loop+':'+signal+'/',{signal:AbortSignal.timeout(400)}).then(r=>r.ok,()=>false)
       if(ok)return {
-        close,route:advertised+(port===defaultPort?'':':'+port)+'/'+pin,
+        close,rebind,internalPort,route:canonical,
         ws:'ws://'+loop+':'+signal,token:await issue(key,secret,room,name,true),
         state(){return failed||!gateway.listening?null:active?'active':'ready'},
         park(){active=false},
@@ -135,10 +159,11 @@ function channel(route,room,sockets,bridge){
      ||(custom!==undefined&&!(ip===loop&&process.env.MD_TEST_LOOPBACK==='1'&&[17943,17946,17949].includes(port))))
     throw Error('Неверный адрес')
   return async function dial(protocol){
-    const s=track(sockets,tls.connect({host:bridge?.host??ip,port:bridge?.port??port,minVersion:'TLSv1.3',ALPNProtocols:[protocol],rejectUnauthorized:false}))
+    const protocols=protocol==='md-join-v2'?['md-join-v2','md-join']:[protocol]
+    const s=track(sockets,tls.connect({host:bridge?.host??ip,port:bridge?.port??port,minVersion:'TLSv1.3',ALPNProtocols:protocols,rejectUnauthorized:false}))
     s.setTimeout(bridge?14000:protocol==='md-check'?2200:5000,()=>s.destroy(Error('Таймаут')))
     await once(s,'secureConnect')
-    if(s.alpnProtocol!==protocol||fingerprint(s.getPeerCertificate().raw)!==pin){
+    if(!protocols.includes(s.alpnProtocol)||fingerprint(s.getPeerCertificate().raw)!==pin){
       s.destroy();throw Error('Сертификат хоста не совпадает')
     }
     s.write(room)
@@ -158,32 +183,48 @@ export async function checkHost(route,room){
   }catch{return null}
   finally{for(const socket of sockets)socket.destroy()}
 }
-export async function joinHost(route,room,name,bridge){
+export async function joinHost(route,room,name,bridge,resume){
   const sockets=new Set()
   const dial=channel(route,room,sockets,bridge)
-  const proxy=net.createServer(s=>{
+  const forward=protocol=>net.createServer(s=>{
     track(sockets,s)
-    dial('md-rtc').then(remote=>{
+    dial(protocol).then(remote=>{
       remote.setTimeout(0)
       if(s.destroyed)remote.destroy()
       else relay(s,remote)
     }).catch(()=>s.destroy())
   })
+  const proxy=forward('md-rtc')
+  const media=forward('md-media')
   function close(){
+    if(media.listening)media.close()
     bridge?.close()
     if(proxy.listening)proxy.close()
     for(const s of sockets)s.destroy()
   }
   try{
-    const s=await dial('md-join')
-    s.write(JSON.stringify(name)+'\n')
+    const s=await dial(resume?'md-join-v2':'md-join')
+    s.write(JSON.stringify(s.alpnProtocol==='md-join-v2'?{name,resume}:name)+'\n')
     let token=''
     for await(const part of s){
       token+=part
       if(token.length>8192)throw Error('Ошибка токена')
     }
     if(!token)throw Error('Доступ закрыт')
+    // A LAN address may change while the original invitation and keys stay
+    // valid. Use the original route for elections and authenticated chat.
+    let canonical=route
+    if(s.alpnProtocol==='md-join-v2'){
+      const reply=JSON.parse(token)
+      channel(reply.canonical,room,sockets)
+      if(reply.canonical.split('/')[1]!==route.split('/')[1]||typeof reply.jwt!=='string')throw Error('Неверный ответ')
+      token=reply.jwt
+      canonical=reply.canonical
+    }
     const local=await listen(proxy,loop)
-    return {close,ws:'ws://'+loop+':'+local,token,route}
+    const mediaPort=bridge?await listen(media,loop):null
+    const [host,port]=route.split('/')[0].split(':')
+    const relayEndpoint=bridge||{host,port:Number(port||defaultPort)}
+    return {close,ws:'ws://'+loop+':'+local,token,route:canonical,mediaPort,relayEndpoint}
   }catch(e){close();throw e}
 }

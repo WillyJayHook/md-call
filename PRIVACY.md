@@ -20,6 +20,10 @@ Meeting participants receive your display name, shared profile image, media you 
 
 LAN discovery uses multicast. Internet discovery is on by default. When you create or join a meeting with this option enabled, [HyperDHT](https://github.com/holepunchto/hyperdht) peers can see network addresses and derived discovery identifiers. These nodes are independently operated. MD Call does not control their logs or retention. The default [Cloudflare STUN service](https://www.cloudflare.com/privacypolicy/) receives network address information to help establish connectivity. Turn off **Поиск через интернет** in connection settings before joining or creating a local meeting to avoid the app's public discovery services.
 
+In internet mode, participants who enable hosting can also forward encrypted traffic for other participants in the same meeting. A forwarding participant can observe connection metadata and uses additional bandwidth. Hosting permission can be turned off in connection settings before joining. The desktop process keeps a random guest credential in memory to resume a connection to the same pinned host. It is not included in the invitation.
+
+No TURN provider is configured by default. If you enter TURN credentials, the app keeps them in the current window until it closes. After other media paths fail, the provider may receive the TURN username and network metadata and relay encrypted traffic. Use temporary TURN credentials, never a provider administration key.
+
 A separately configured backup service can receive the room identifier, name and network information. Check its operator's privacy policy before using it. No backup endpoint is bundled in the default installer.
 
 For questions, use the [project issue tracker](https://github.com/WillyJayHook/md-call/issues) without personal information. Report security issues through [private reporting](SECURITY.md). GitHub handles site activity under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).

@@ -17,6 +17,9 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
   const os=require('node:os')
   const fs=require('node:fs')
   const sessions=new Map()
+  // Bound to a single window, room and pinned host. Never expose the resume
+  // credential in the invitation, DHT, participant identity or renderer.
+  const credentials=new WeakMap()
   const binary=path.join(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'../.local'),'bin',
     process.platform==='win32'?'livekit-server.exe':'livekit-server')
   const testing=process.env.MD_TEST_LOOPBACK==='1'
@@ -26,6 +29,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
   const stun=(process.env.MD_STUN||'stun.cloudflare.com:3478').split(',').map(s=>s.trim()).filter(Boolean)
   const addresses=async()=>testing?['127.0.0.1']:(await import('./host.mjs')).interfaces()
   function dispose(session){
+    session?.helper?.close()
     session?.unannounce?.()
     session?.standby?.close()
     session?.close?.()
@@ -67,11 +71,12 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     const session=await hostRoom(binary,ip,room,name,port,network?stun:[])
     if(network&&!network.closed){
       let service
-      try{service=network.serve(session,ip,port)}
+      try{service=network.serve(session,'127.0.0.1',session.internalPort)}
       catch(e){session.close();throw e}
       const stop=session.close
       session.close=()=>{service.close();stop()}
       session.activate=()=>service.activate()
+      session.published=()=>service.published
     }
     return session
   }
@@ -88,13 +93,29 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
   })
   ipcMain.handle('checkBackup',async(_,room,name)=>{await backup(room,name)})
   ipcMain.handle('release',e=>{release(e.sender);closeNetwork(e.sender)})
+  ipcMain.handle('refreshNetwork',async({sender},ip,key)=>{
+    const current=sessions.get(sender)
+    if(!current||current.route==='backup'||!(await addresses()).includes(ip))return
+    const network=networks.get(sender)
+    if(network)network.recent=null
+    if(!current.owner)return
+    const route=await current.rebind(ip)
+    if(route&&sessions.get(sender)===current){
+      current.unannounce?.()
+      current.unannounce=announce(ip,key,route)
+      current.activate?.()
+    }
+  })
   ipcMain.handle('options',async()=>{
     const ips=await addresses()
     const capacity=ips.length&&fs.existsSync(binary)?
       Math.min(32,os.availableParallelism())*4+Math.min(32,Math.floor(os.totalmem()/2**30)):0
     const windows=process.platform==='win32'&&!testing
     const lanInstalled=windows&&app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'lan-host.v1'))
-    return {backup:!!api,addresses:ips,capacity,online,windows,lanInstalled}
+    const signature=require('node:crypto').createHash('sha256').update(
+      Object.entries(os.networkInterfaces()).flatMap(([name,entries])=>
+        entries.filter(e=>!e.internal).map(e=>name+' '+e.address)).sort().join('|')).digest('hex')
+    return {signature,backup:!!api,addresses:ips,capacity,online,windows,lanInstalled}
   })
   ipcMain.handle('probe',async({sender},route,room)=>{
     const {checkHost}=await import('./host.mjs')
@@ -133,22 +154,33 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     current.pending=pending
     try{return await pending}finally{if(current.pending===pending)current.pending=null}
   })
-  ipcMain.handle('discover',async({sender},ip,key,room)=>{
+  ipcMain.handle('published',({sender})=>sessions.get(sender)?.published?.()??null)
+  ipcMain.handle('discover',async({sender},ip,key,room,participantsOnly=false)=>{
     const local=forced?null:await discover(ip,key)
     if(local)return local
-    const found=await networks.get(sender)?.discover()
+    const network=networks.get(sender)
+    const found=await network?.discover()
+    const failure={failure:network?.lookupState||'lan'}
     if(found)networks.get(sender).recent={route:found,until:Date.now()+15000}
-    if(found||!api)return found||null
+    if(found)return found
+    if(network){
+      const relay=await network.discover(true)
+      if(relay){
+        network.recent={...relay,until:Date.now()+30000}
+        return relay.route
+      }
+    }
+    if(!api||participantsOnly)return failure
     // A lookup must never create a second, empty room on the reserve.
     const response=await fetch(api+'/active',{method:'POST',redirect:'error',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({room}),signal:AbortSignal.timeout(4500)})
-    return response.status===204?'backup':null
+    return response.status===204?'backup':failure
   })
   ipcMain.handle('rollback',({sender})=>{
     const prev=sessions.get(sender)
     if(prev){dispose(prev.pendingJoin);prev.pendingJoin=null}
   })
-  ipcMain.handle('commit',({sender},ip,key)=>{
+  ipcMain.handle('commit',({sender},ip,key,allowRelay=false)=>{
     let current=sessions.get(sender)
     if(!current)throw Error('Соединение закрыто')
     if(current.pendingJoin){
@@ -159,6 +191,16 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
       current=staged
     }
     current.activate?.()
+    const network=networks.get(sender)
+    if(allowRelay&&network&&current.relayEndpoint&&!current.relayed&&!current.helper){
+      // A single authenticated hop to this session's verified gateway.
+      // No addresses, ports or arbitrary forwarding targets supplied by guests.
+      try{
+        current.helper=network.serve({route:current.route,state:()=>sessions.get(sender)===current?'active':null},
+          current.relayEndpoint.host,current.relayEndpoint.port,true)
+        current.helper.activate()
+      }catch{ /* Hosting a relay is optional. */ }
+    }
     if(current.route==='backup')closeNetwork(sender)
     if(current.owner||current.route==='backup'){
       current.unannounce=announce(ip,key,current.route)
@@ -177,7 +219,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     sender.once('did-start-navigation',cleanup)
     session.cleanup=cleanup
   }
-  ipcMain.handle('join',async({sender},room,name,route,ip,stage=false)=>{
+  ipcMain.handle('join',async({sender},room,name,route,ip,stage=false,mode='auto')=>{
     if(updating())throw Error('Идёт установка обновления')
     const {joinHost}=await import('./host.mjs')
     const previous=sessions.get(sender)
@@ -196,15 +238,34 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
         owner=true
       }else if(route==='backup')session=await backup(room,name)
       else{
+        const cached=credentials.get(sender)
+        const resume=cached?.room===room&&cached.route.split('/')[1]===route.split('/')[1]?cached.resume:
+          require('node:crypto').randomBytes(32).toString('hex')
+        credentials.set(sender,{room,route,resume})
         const viaDHT=network?.recent?.route===route&&network.recent.until>Date.now()
-        if(!forced&&!viaDHT){
-          try{session=await joinHost(route,room,name)}
+        if(!forced&&!viaDHT&&mode!=='peer'&&mode!=='direct'){
+          try{session=await joinHost(route,room,name,null,resume)}
           catch(e){if(!network)throw e}
         }
         if(!session&&network){
-          const bridge=await network.bridge(route)
-          try{session=await joinHost(route,room,name,bridge);tunnel=true}
-          catch(e){bridge.close();throw e}
+          const through=async peer=>{
+            const bridge=await network.bridge(route,peer)
+            try{
+              session=await joinHost(route,room,name,bridge,resume)
+              session.relayed=!!peer
+              tunnel=true
+            }catch(e){bridge.close();throw e}
+          }
+          const hint=viaDHT&&network.recent.peer
+          if(!hint&&mode!=='peer'){
+            try{await through()}catch{ /* Try a meeting participant next. */ }
+          }
+          if(!session){
+            const peer=hint||(await network.discover(true,route))?.peer
+            if(!peer)throw Error('Нет доступного посредника')
+            await through(peer)
+            network.recent={route,peer,until:Date.now()+30000}
+          }
         }
         if(!session)throw Error('Маршрут недоступен')
       }
@@ -218,7 +279,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
       release(sender)
       attach(sender,session)
     }
-    return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,
+    return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,relayed:!!session.relayed,mediaPort:session.mediaPort,
       iceServers:network&&session.route!=='backup'?[{urls:stun.map(addr=>'stun:'+addr)}]:[]}
   })
   return ()=>sessions.size>0

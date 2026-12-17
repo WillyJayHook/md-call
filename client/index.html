@@ -115,7 +115,14 @@
  <div class="row"><h2>Подключение</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <label for="address">Хост встречи</label><select id="address"></select>
  <label class="opt" id="internetOption"><input type="checkbox" id="internet"><span>Поиск через интернет<small>Узлы HyperDHT и STUN видят ваш IP-адрес. Отключите для локальной сети.</small></span></label>
- <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу принять роль хоста<small id="hostHint">Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
+ <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу стать хостом и передавать трафик встречи<small id="hostHint">Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
+ <details id="turnSettings"><summary>Резервный TURN · TLS 443</summary>
+ <small>Только если прямое соединение и помощь участника недоступны. Оставьте поля пустыми, если провайдера нет. Данные действуют до закрытия приложения.</small>
+ <label for="turnHost">Домен провайдера</label><input id="turnHost" placeholder="turn.example.org" maxlength="253" autocomplete="off">
+ <label for="turnUser">Логин TURN</label><input id="turnUser" maxlength="512" autocomplete="off">
+ <label for="turnPassword">Пароль TURN</label><input type="password" id="turnPassword" maxlength="1024" autocomplete="off">
+ <small id="turnState" role="status">Не настроен</small>
+ </details>
  <div class="updates"><label class="opt"><input type="checkbox" id="autoUpdates"><span>Обновления при запуске<small>Проверять GitHub и загружать новые версии. Перезапуск по вашему выбору.</small></span></label>
  <div class="row"><small id="updateState" role="status"></small><button id="updateAction" type="button">Проверить</button></div></div>
  <button class="primary close">Готово</button>

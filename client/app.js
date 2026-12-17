@@ -1,3 +1,4 @@
+import {turnConfig,nextPath,tcpCandidate} from './transport.mjs'
 import {updateUI} from './update-ui.js'
 import {profile,calendar} from './planner.js'
 import {chat} from './chat.js'
@@ -152,8 +153,18 @@ function refresh(){
   }
   speaking();fit()
 }
+let turn=null
+for(const id of ['turnHost','turnUser','turnPassword'])$(id).oninput=()=>{
+  turn=null
+  try{
+    turn=turnConfig($('turnHost').value,$('turnUser').value,$('turnPassword').value)
+    $('turnState').textContent=turn?'Настроен на этот запуск. Доступность проверится при подключении.':'Не настроен'
+  }catch(e){$('turnState').textContent=e.message}
+}
+let signature,changedAt=0,awaitingNetwork=false,polling=false
 let backupEnabled=false,moving=false,team,capacity=0
-const settings=desktop.options().then(({backup,addresses,capacity:score,online,windows,lanInstalled})=>{
+const settings=desktop.options().then(({backup,addresses,capacity:score,online,windows,lanInstalled,signature:initial})=>{
+  signature=initial
   if(windows){
     const value=localStorage.getItem('windowsStandby')
     $('eligible').checked=value===null?!!lanInstalled:value==='true'
@@ -180,6 +191,55 @@ function displayNext(names,owner){
   $('transfer').hidden=!owner||!names.length
 }
 let currentRoute,joining=false
+async function checkNetwork(force=false){
+  if(polling||!signature)return
+  polling=true
+  try{
+    const state=await desktop.options()
+    if(!force&&state.signature===signature)return
+    signature=state.signature
+    const selected=$('address').value
+    $('address').replaceChildren()
+    for(const ip of state.addresses)$('address').add(new Option('Этот компьютер · '+ip,ip))
+    if(backupEnabled)$('address').add(new Option('Резервный сервер','backup'))
+    if(!state.addresses.length&&!backupEnabled)$('address').add(new Option('Нет локальной сети',''))
+    if(state.addresses.includes(selected)||selected==='backup'&&backupEnabled)$('address').value=selected
+    $('create').disabled=joining||!$('address').value
+    if(!room||!team)return
+    changedAt=Date.now()
+    const active=room,epoch=changedAt
+    if(!state.addresses.length||!navigator.onLine){
+      $('status').textContent='Ждём сеть…'
+      return
+    }
+    const key=await discoveryKey(await readInvite(invite))
+    const ip=state.addresses.includes(selected)?selected:state.addresses[0]
+    await desktop.refreshNetwork(ip,key)
+    if(room!==active||moving||epoch!==changedAt)return
+    if(team.owner){
+      $('status').textContent='Вы хост · E2EE'
+      return
+    }
+    await pause(1200)
+    if(room!==active||moving||epoch!==changedAt)return
+    if(active.state!=='connected'||force){recover();return}
+    // Keep an intact call up while ICE renegotiates. Do not duplicate a
+    // participant or republish captures for every virtual interface event.
+    try{await active.engine?.pcManager?.triggerIceRestart()}catch{}
+    await pause(4000)
+    if(room!==active||moving||epoch!==changedAt)return
+    const manager=active.engine?.pcManager
+    if(active.state!=='connected'||[manager?.publisher,manager?.subscriber].some(
+      pc=>pc?.isICEConnected===false&&['failed','disconnected'].includes(pc?._pc?.iceConnectionState)))
+      recover()
+    else $('status').textContent=currentStatus
+  }finally{polling=false}
+}
+let currentStatus=''
+const networkEvent=()=>{changedAt=Date.now();signature='changed';checkNetwork(true).catch(()=>{})}
+window.addEventListener('online',networkEvent)
+window.addEventListener('offline',networkEvent)
+setInterval(()=>{if(room||!document.hidden)checkNetwork().catch(()=>{})},2000)
 async function recover(planned=false,exit=false,unreachable=false){
   if(moving||!room||!invite)return
   moving=true
@@ -191,8 +251,40 @@ async function recover(planned=false,exit=false,unreachable=false){
     await desktop.network(await discoveryKey(info),$('internet').checked)
     if(planned)await old.announce()
     $('status').textContent='Смена хоста…'
-    if(!planned&&!unreachable&&!old.owner&&await desktop.probe(currentRoute,info.room)==='active'){
-      options.unshift({route:currentRoute})
+    if(!planned&&!old.owner){
+      const localChange=Date.now()-changedAt<45000||!navigator.onLine
+      const waitForHost=localChange||!options.length
+      const deadline=Date.now()+(waitForHost?90000:0)
+      awaitingNetwork=waitForHost
+      try{
+        do{
+          if(room!==r||!invite)return
+          if(navigator.onLine&&$('address').value){
+            $('status').textContent='Восстанавливаем соединение…'
+            try{
+              if(!unreachable&&await desktop.probe(currentRoute,info.room)==='active'){
+                if(room!==r)return
+                await connect(link,false,currentRoute)
+                return
+              }
+              if(waitForHost||!unreachable){
+                const found=await desktop.discover($('address').value,await discoveryKey(info),info.room,true)
+                if(room!==r)return
+                if(typeof found==='string'){
+                  await connect(link,false,found)
+                  return
+                }
+              }
+            }catch{}
+          }else $('status').textContent='Ждём сеть…'
+          if(!waitForHost||Date.now()>=deadline)break
+          await pause(2000)
+          if(r.state==='connected'&&room===r){$('status').textContent=currentStatus;return}
+        }while(room===r)
+      }finally{awaitingNetwork=false}
+      if(room!==r)return
+      // An isolated guest must not turn a local outage into a second room.
+      if(localChange&&mine&&options.some(c=>c.route===mine))options.splice(options.findIndex(c=>c.route===mine),1)
     }
     for(const {route} of options){
       if(route!==mine){
@@ -252,7 +344,24 @@ async function disconnect(r,w){
   detachCopies(r)
   try{await r.disconnect()}catch{}finally{w?.terminate()}
 }
-async function connect(value,create=false,destination=null,byId=false){
+async function watchPublication(r){
+  let warned=false
+  while(room===r){
+    const ready=await desktop.published()
+    if(room!==r||ready===null)return
+    if(ready){
+      notice('Встреча опубликована в поиске. Можно отправить ссылку или ID.')
+      return
+    }
+    await pause(warned?5000:10000)
+    if(room!==r)return
+    if(!warned&&await desktop.published()===false&&room===r){
+      warned=true
+      notice('Встреча пока не появилась в интернет-поиске. Проверьте сеть и VPN. Повторяем попытки.')
+    }
+  }
+}
+async function connect(value,create=false,destination=null,byId=false,mode='auto'){
   const name=$('name').value.trim()
   if(!name)throw Error('Введите имя')
   await settings
@@ -265,21 +374,36 @@ async function connect(value,create=false,destination=null,byId=false){
   const ip=$('address').value
   const startHost=create&&ip!=='backup'
   let target=destination??(startHost?'host':byId?'find':info.route)
-  let r,w
+  let r,w,retry=null,tcpTimer
+  let failure='Не удалось запустить сетевой модуль. Перезапустите приложение.'
   $('join').disabled=$('create').disabled=true
   if(!previous)$('status').textContent='Подключение…'
   try{
     const lookup=await discoveryKey(info)
     if(!previous)await desktop.network(lookup,$('internet').checked&&target!=='backup',!create&&!$('eligible').checked)
+    failure='Ошибка поиска встречи. Проверьте сеть и повторите вход.'
     if(!previous&&!create&&target!=='backup')$('status').textContent='Ищем хост встречи…'
-    if(!previous&&!create&&target!=='backup'&&(byId||await desktop.probe(target,info.room)!=='active')){
+    if(mode==='auto'&&!previous&&!create&&target!=='backup'&&(byId||await desktop.probe(target,info.room)!=='active')){
       $('status').textContent='Ищем текущий хост…'
       target=await desktop.discover(ip,lookup,info.room)
-      if(!target)throw Error('Не удалось найти хост')
+      if(target?.failure){
+        failure={
+          offline:'Нет ответа от сети поиска. Проверьте, разрешён ли UDP в вашей сети и VPN.',
+          empty:'Встреча не найдена. Попросите хоста включить «Через интернет» до создания встречи и прислать актуальную ссылку.',
+          peer:'Встреча найдена, но прямое соединение не удалось. Попробуйте другую сеть или поменяйтесь ролями.',
+          lan:'В локальной сети встреча не найдена. Для разных сетей включите «Через интернет» у обоих участников.'
+        }[target.failure]||failure
+        throw Error(failure)
+      }
     }
-    const {token,ws,route,owner,tunnel,iceServers}=await desktop.join(info.room,name,target,ip,!!previous)
+    failure='Хост найден, но защищённое подключение не установлено. Запросите свежую ссылку и повторите вход.'
+    const fallback=$('internet').checked&&!create&&target!=='backup'
+    if((mode==='peer'||mode==='direct')&&turn)retry='turn'
+    const {token,ws,route,owner,tunnel,iceServers,mediaPort,relayed}=await desktop.join(info.room,name,target,ip,!!previous,mode)
+    retry=null
     const local=route!=='backup'
-    const status=(local?(owner?'Вы хост':tunnel?'Хост участника · HyperDHT':'Хост участника'):'Резерв')+' · E2EE'
+    const status=(local?(owner?'Вы хост':mode==='turn'?'Резерв TURN':relayed?'Через участника':tunnel?'Хост участника · HyperDHT':'Хост участника'):'Резерв')+' · E2EE'
+    failure='Не удалось включить сквозное шифрование. Проверьте версии приложения.'
     const keyProvider=new ExternalE2EEKeyProvider()
     w=new Worker('../dist/worker.js')
     const options={adaptiveStream:true,dynacast:true,encryption:{keyProvider,worker:w}}
@@ -289,15 +413,30 @@ async function connect(value,create=false,destination=null,byId=false){
     r=new Room(options)
     await keyProvider.setKey(info.key)
     await r.setE2EEEnabled(true)
-    await r.connect(ws,token,local?{rtcConfig:{iceServers},maxRetries:0,peerConnectionTimeout:18000,websocketTimeout:tunnel?14000:5000}:{})
+    failure='Хост ответил, но нет связи с LiveKit. Попробуйте повторить вход из другой сети.'
+    r.once(E.SignalConnected,()=>{
+      if(fallback&&!owner)retry=nextPath(mode,relayed,!!turn,tunnel)
+      if(mediaPort&&mode!=='turn'){
+        tcpTimer=setTimeout(()=>tcpCandidate(r,mediaPort),relayed?0:3500)
+      }
+      failure='Хост ответил, но медиасоединение не установлено. Проверьте UDP и VPN или попробуйте другую сеть.'+
+        (backupEnabled?' Попросите хоста перейти на резерв.':'')
+    })
+    const rtcConfig=mode==='turn'?{iceServers:[turn],iceTransportPolicy:'relay'}:{iceServers}
+    await r.connect(ws,token,local?{rtcConfig,maxRetries:0,peerConnectionTimeout:18000,websocketTimeout:tunnel?14000:5000}:{})
+    clearTimeout(tcpTimer)
+    retry=null
+    failure='Не удалось подтвердить сквозное шифрование.'
     for(let i=0;i<50&&!r.isE2EEEnabled;i++)await pause(50)
     if(!r.isE2EEEnabled)throw Error('Нет E2EE')
+    failure='Соединение прервалось при входе во встречу. Попробуйте ещё раз.'
     if(stopRecording)await r.localParticipant.setAttributes({recording:'1'})
     const failed=await republish(r)
     if(r.state!=='connected')throw Error('Соединение потеряно')
     if(!stopRecording&&r.localParticipant.attributes.recording==='1')
       await r.localParticipant.setAttributes({recording:'0'})
-    await desktop.commit(ip,lookup)
+    if(previous&&room!==previous)throw Error('Встреча завершена')
+    await desktop.commit(ip,lookup,$('eligible').checked)
     team?.close();team=null
     room=r;worker=w;currentRoute=route
     if(!previous)invite=create||byId?routedInvite(value,route):value.trim()
@@ -317,7 +456,7 @@ async function connect(value,create=false,destination=null,byId=false){
     const reconnecting=async()=>{
       if(room!==r||moving||checking)return
       $('status').textContent='Восстанавливаем соединение…'
-      if(!tunnel||!team?.order.length)return
+      if(!tunnel||!team?.order.length||Date.now()-changedAt<45000)return
       // Do not wait for several stalled signaling reconnects to complete
       // when a successor is ready. Give the primary time to recover first.
       checking=true
@@ -352,7 +491,9 @@ async function connect(value,create=false,destination=null,byId=false){
       display:displayNext,onMove:()=>{if(room===r)recover(true)}})
     $('code').textContent=info.code
     $('lobby').hidden=true;$('call').hidden=false
+    currentStatus=status
     $('status').textContent=status
+    if(owner&&$('internet').checked)watchPublication(r).catch(()=>{})
     if(!previous){
       begin()
       for(const [id,track] of previewTracks()){
@@ -365,22 +506,31 @@ async function connect(value,create=false,destination=null,byId=false){
     if(failed.length)notice('Не удалось восстановить: '+failed.join(', '))
   }catch(e){
     if(room===r&&r)throw e
+    clearTimeout(tcpTimer)
     await disconnect(r,w)
     if(previous)await desktop.rollback()
     else{
       await desktop.release()
       $('status').textContent='Локальный клиент'
     }
+    if(retry){
+      joining=false
+      notice(retry==='direct'?'Пробуем интернет напрямую…':retry==='peer'?'Ищем путь через участника…':'Пробуем резервный TURN…')
+      return await connect(value,false,target,byId,retry)
+    }
+    if(mode==='turn')throw Error('Не удалось подключиться через TURN. Проверьте данные провайдера и доступность TLS 443.')
+    if(mode==='peer')throw Error('Медиасоединение не установлено. Нет доступного пути через участника. Проверьте VPN или настройте TURN.')
     if(startHost&&backupEnabled){
       notice('Не удалось запустить хост. Подключаем резерв.')
       joining=false
       return await connect(value)
     }
     if(startHost)throw Error('Не удалось запустить хост. Проверьте сборку LiveKit и доступность портов.')
-    throw Error(target==='backup'?'Резерв недоступен. Проверьте MD_API и MD_WS.':'Хост недоступен. Проверьте режим интернета у обоих участников или попросите хоста перейти на резерв.')
+    throw Error(target==='backup'?'Резерв недоступен. Проверьте MD_API и MD_WS.':failure)
   }finally{joining=false;$('join').disabled=false;$('create').disabled=!ip}
 }
 async function leave(reason){
+  changedAt=0
   team?.close();team=null
   const r=room;room=null;invite=null;currentRoute=null;privateId=null
   $('meetingId').title='';$('insideId').textContent='';conversation.reset()
@@ -417,6 +567,7 @@ button('create',()=>enter(true))
 button('join',()=>enter(false))
 button('copy',async()=>{await navigator.clipboard.writeText(invite);notice('Ссылка с ключом скопирована')})
 button('leave',async()=>{
+  if(awaitingNetwork&&!joining)return leave()
   if(moving)return notice('Дождитесь переподключения')
   if(team?.owner&&room.remoteParticipants.size){
     const until=Date.now()+4500

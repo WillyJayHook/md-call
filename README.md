@@ -70,7 +70,7 @@ Per-user setup makes no firewall changes. Without the LAN setup marker, automati
 
 ## Network and privacy
 
-LiveKit forwards end-to-end encrypted media. A participant who hosts a meeting can hear it like any other participant. Internet discovery uses public HyperDHT bootstrap nodes and STUN. These services can see network metadata. Disable internet discovery for LAN-only operation. Some networks block direct connectivity. An optional backup server requires separate deployment and configuration.
+LiveKit forwards end-to-end encrypted media. A participant who hosts a meeting can hear it like any other participant. Internet discovery uses public HyperDHT bootstrap nodes and STUN. These services can see network metadata. Disable internet discovery for LAN-only operation. Eligible participants can forward encrypted traffic to the current host when a direct route fails. Optional TURN over TLS on TCP port 443 is tried last for media and is disabled by default. TURN does not provide room discovery. Internet signaling still needs a working route to the host or a forwarding participant. An optional backup server requires separate deployment and configuration.
 
 Read the [security model](SECURITY.md) before sharing invitations or deploying a server. The [Russian manual](README.ru.md) covers routing, host election and troubleshooting.
 

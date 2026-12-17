@@ -8,6 +8,7 @@ function deferredInternet(secret,create){
   }
   return {
     secret,
+    get lookupState(){return instance?.lookupState},
     get closed(){return closed},
     serve(...args){return active().serve(...args)},
     check(...args){return active().check(...args)},

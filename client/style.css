@@ -260,3 +260,8 @@ textarea{font:inherit;resize:none;outline-offset:1px}
 #updateState{color:var(--muted)}
 #updateAction{background:#dff4eb;color:var(--green)}
 #settings{max-height:92vh;overflow:auto}
+
+#turnSettings{padding:14px 0;border-top:1px solid #d5e4df}
+#turnSettings summary{cursor:pointer;color:#16695e;font-weight:600}
+#turnSettings small,#turnSettings label{display:block;margin:10px 0 5px}
+#turnSettings input{width:100%;padding:10px;border:1px solid #c5d9d4;background:white;border-radius:10px}

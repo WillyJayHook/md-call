@@ -1,5 +1,5 @@
 // The DHT carries rendezvous and a Noise connection to a single pinned
-// signaling gateway. WebRTC media is negotiated separately by ICE.
+// gateway. A participant may forward the pinned TLS stream one hop.
 const DHT=require('hyperdht')
 const net=require('node:net')
 const {once}=require('node:events')
@@ -43,14 +43,16 @@ class Internet {
     this.dht.on('error',()=>{})
     this.sockets=new Set()
     this.services=new Set()
+    this.hints=new Map()
     this.closed=false
   }
-  serve(session,ip,port){
-    const {secret,dht,topic}=this
-    const pair=identity(secret,session.route)
+  serve(session,ip,port,helper=false){
+    const {secret,dht}=this
+    const topic=helper?derive(secret,'helpers'):this.topic
+    const pair=helper?DHT.keyPair():identity(secret,session.route)
     const sockets=new Set()
-    let closed=false,timer,announcing=false
-    const server=dht.createServer({accept:()=>!closed&&sockets.size<256},s=>{
+    let closed=false,timer,announcing=false,activated=false,published=false
+    const server=dht.createServer({accept:()=>!closed&&sockets.size<(helper?16:256)},s=>{
       track(sockets,s)
       const expiry=setTimeout(()=>s.destroy(),5000)
       s.once('close',()=>clearTimeout(expiry))
@@ -59,7 +61,11 @@ class Internet {
         if(data.length!==33||!timingSafeEqual(data.subarray(1),proof(secret,s,data[0])))return s.destroy()
         const state=session.state()
         if(!state)return s.destroy()
-        if(data[0]===1)return s.end(JSON.stringify({route:session.route,state}))
+        if(data[0]===1){
+          const response={route:session.route,state}
+          if(helper)response.auth=derive(secret,'helper/'+s.handshakeHash.toString('hex')+'/'+session.route).toString('hex')
+          return s.end(JSON.stringify(response))
+        }
         if(data[0]!==2||state!=='active')return s.destroy()
         // Never take a destination from a peer.
         pipe(s,track(sockets,net.connect(port,ip)))
@@ -72,25 +78,36 @@ class Internet {
       announcing=true
       try{
         await ready
-        if(!closed)await dht.announce(topic,pair,server.relayAddresses.slice(0,3)).finished()
-      }catch{}finally{announcing=false}
+        if(closed)return
+        const query=dht.announce(topic,pair,server.relayAddresses.slice(0,3))
+        await timeout(query.finished(),15000,()=>query.destroy())
+        published=true
+      }catch{published=false}
+      finally{
+        announcing=false
+        if(!closed)timer=setTimeout(announce,published?120000:4000)
+      }
     }
     const activate=()=>{
-      if(!timer)timer=setInterval(announce,120000)
+      activated=true
+      clearTimeout(timer)
       return announce()
     }
+    dht.on('network-change',activateIfActive)
+    function activateIfActive(){if(activated)activate()}
     const close=()=>{
+      dht.off('network-change',activateIfActive)
       if(closed)return
       closed=true
       this.services.delete(close)
-      clearInterval(timer)
+      clearTimeout(timer)
       for(const s of sockets)s.destroy()
-      if(timer&&!this.closed)dht.unannounce(topic,pair).catch(()=>{})
+      if(activated&&!this.closed)dht.unannounce(topic,pair).catch(()=>{})
       server.close().catch(()=>{})
     }
     ready.catch(close)
     this.services.add(close)
-    return {activate,close,ready}
+    return {activate,close,ready,get published(){return published&&!closed}}
   }
   async open(publicKey,mode,nodes){
     if(this.closed)throw Error('Поиск завершён')
@@ -99,14 +116,15 @@ class Internet {
     s.write(Buffer.concat([Buffer.from([mode]),proof(this.secret,s,mode)]))
     return s
   }
-  async inspect(publicKey,nodes){
+  async inspect(publicKey,nodes,helper=false){
     const s=await this.open(publicKey,1,nodes)
     try{
       const data=await timeout(first(s,'data'),3000)
-      if(data.length>220)throw Error('Неверный маршрут')
+      if(data.length>320)throw Error('Неверный маршрут')
       const msg=JSON.parse(data.toString())
       if(!validRoute(msg.route)||!['active','ready'].includes(msg.state)||
-         !identity(this.secret,msg.route).publicKey.equals(publicKey))throw Error('Чужая встреча')
+         !(helper?msg.auth===derive(this.secret,'helper/'+s.handshakeHash.toString('hex')+'/'+msg.route).toString('hex')
+                  :identity(this.secret,msg.route).publicKey.equals(publicKey)))throw Error('Чужая встреча')
       return msg
     }finally{s.destroy()}
   }
@@ -115,37 +133,62 @@ class Internet {
     try{return (await this.inspect(identity(this.secret,route).publicKey)).state}
     catch{return null}
   }
-  async discover(){
+  async discover(helper=false,expected=null){
     if(this.closed)return null
-    const query=this.dht.lookup(this.topic)
-    const seen=new Set(),pending=[]
+    if(!helper)this.lookupState='offline'
+    // Keep probes alive across retries. A slow DHT traversal must not delay
+    // an already authenticated host, or miss a host still publishing its ID.
+    let stopped=false,done=false,query,wake,timer
+    const pending=new Set()
+    let finish
+    const result=new Promise(resolve=>{finish=resolve})
     const search=async()=>{
-      for await(const {peers} of query){
-        for(const peer of peers){
-          const id=peer.publicKey.toString('hex')
-          if(seen.has(id)||seen.size>=8)continue
-          seen.add(id)
-          const attempt=this.inspect(peer.publicKey,peer.relayAddresses).then(msg=>{
-            if(msg.state!=='active')throw Error('Неактивный узел')
-            return msg.route
-          })
-          attempt.catch(()=>{})
-          pending.push(attempt)
-        }
+      for(let round=0;round<(helper?1:3)&&!stopped&&!this.closed;round++){
+        try{
+          query=this.dht.lookup(helper?derive(this.secret,'helpers'):this.topic)
+          for await(const {peers} of query){
+            if(stopped||this.closed)return
+            for(const peer of peers){
+              if(!helper)this.lookupState='peer'
+              const id=peer.publicKey.toString('hex')
+              if(pending.has(id)||pending.size>=8)continue
+              pending.add(id)
+              this.inspect(peer.publicKey,peer.relayAddresses,helper).then(msg=>{
+                if(stopped||this.closed||msg.state!=='active')return
+                if(helper){
+                  if(!expected||expected===msg.route)finish({route:msg.route,peer})
+                  return
+                }
+                this.hints.clear()
+                this.hints.set(msg.route,peer.relayAddresses)
+                finish(msg.route)
+              }).catch(()=>{}).finally(()=>{
+                pending.delete(id)
+                if(done&&!pending.size)finish(null)
+              })
+            }
+          }
+          if(!helper&&this.lookupState==='offline'&&query.closestReplies?.length)this.lookupState='empty'
+        }catch{}finally{query?.destroy()}
+        if(!helper&&round<2&&!stopped&&!this.closed)
+          await new Promise(resolve=>{wake=resolve;timer=setTimeout(resolve,1500*(round+1))})
       }
-      return Promise.any(pending)
+      done=true
+      if(!pending.size)finish(null)
     }
-    try{return await timeout(search(),11500)}catch{return null}
-    finally{query.destroy()}
+    search().catch(()=>finish(null))
+    try{return await timeout(result,helper?9500:14500)}catch{return null}
+    finally{stopped=true;clearTimeout(timer);wake?.();query?.destroy()}
   }
-  async bridge(route){
+  async bridge(route,peer){
     if(!validRoute(route))throw Error('Неверный маршрут')
-    const {publicKey}=identity(this.secret,route)
+    const {publicKey}=peer||identity(this.secret,route)
+    const hints=peer?.relayAddresses||this.hints.get(route)
     const sockets=new Set()
     const listener=net.createServer(async client=>{
       track(sockets,client)
       try{
-        const peer=await this.open(publicKey,2)
+        const peer=await this.open(publicKey,2,hints)
         if(client.destroyed)peer.destroy()
         else pipe(client,peer)
       }catch{client.destroy()}
