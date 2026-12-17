@@ -1,0 +1,5 @@
+import { build } from 'esbuild'
+import { copyFile } from 'node:fs/promises'
+await build({entryPoints:['client/app.js'],bundle:true,outfile:'dist/app.js'})
+await copyFile('node_modules/livekit-client/dist/livekit-client.e2ee.worker.js','dist/worker.js')
+await import('./build/speech/assets.mjs')

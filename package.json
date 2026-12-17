@@ -1,0 +1,44 @@
+{
+  "name": "md-call",
+  "version": "0.3.0",
+  "private": true,
+  "dependencies": {
+    "hyperdht": "^6.37.0",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
+    "selfsigned": "^5.5.0"
+  },
+  "main": "client/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npm run build && electron .",
+    "server": "node --env-file-if-exists=.env server/api.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node dev.mjs",
+    "smoke": "node dev.mjs --test",
+    "build:host": "node build-host.mjs",
+    "smoke:backup": "node dev.mjs --test --backup",
+    "smoke:transfer": "node dev.mjs --test --transfer --backup",
+    "smoke:continuity": "node dev.mjs --test --continuity --backup",
+    "smoke:internet": "node dev.mjs --test --continuity --internet --backup",
+    "release": "node release.mjs",
+    "release:monterey": "bash build/monterey/prepare.sh && node release.mjs --monterey",
+    "smoke:ui": "npm run build && electron tests/ui.cjs",
+    "smoke:features": "npm run build && electron tests/features.cjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.93.0",
+    "mediabunny": "^1.66.8"
+  },
+  "description": "МД Связь — защищённые видеовстречи",
+  "author": "МД Связь",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WillyJayHook/md-call.git"
+  }
+}

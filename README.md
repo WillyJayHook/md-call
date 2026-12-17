@@ -1,0 +1,67 @@
+# МД Связь · MD Call
+
+[Русский](README.ru.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
+
+Video meetings for macOS and Windows. One participant hosts a LiveKit server. When that participant leaves, another computer can take over. Recordings, transcripts and the meeting calendar stay on the computer that created them.
+
+![MD Call lobby with camera and microphone controls](docs/images/ui-lobby.png)
+
+**Experimental release.** The interface is in Russian. Rooms are capped at 50 participants. A full 50-person call has yet to be tested. Host upload bandwidth, CPU and network reachability affect capacity.
+
+## Start a meeting
+
+1. Build the client below. Set your display name and optionally choose a photo. Check the microphone and camera before joining.
+2. Select **Создать встречу** to start now or **Календарь** to schedule a meeting. Open a scheduled meeting manually at the agreed time.
+3. Share the private ID or complete invitation over a trusted channel. Guests paste it into **Ссылка или ID встречи**. Anyone with the ID or link has the meeting secret.
+4. Use the shield button to compare verification codes over a separate trusted channel.
+
+![Encrypted meeting chat with a downloadable attachment in a test room](docs/images/chat.png)
+
+| Feature | Behavior |
+| --- | --- |
+| Host transfer | Clients can prepare a standby host. Media may pause during reconnection. Screen sources are reused while capture permission remains active. |
+| Screen sharing | Several participants can share at once. One participant can share multiple sources. |
+| Chat | Current participants receive encrypted messages and attachments. Files are limited to 10 MiB each and 64 MiB total per client per call. Download before leaving. |
+| Recording | Record locally to WebM with participant consent. A host transfer keeps the same recording open while the recorder stays connected to the app. |
+| Transcription | Open **Расшифровка** after recording. Whisper tiny runs on the CPU offline. Edit timestamps and text, then export TXT. No speaker identification. |
+
+## Run from source
+
+Use Node.js 24 with npm, Go 1.27 and Git. On macOS install Xcode command line tools. Run the following in a fresh checkout.
+
+```sh
+npm ci
+npm run build:host
+npm start
+```
+
+The build downloads the pinned LiveKit Go module and checks the Whisper files against [SHA-256 digests](build/speech/SHA256.txt). The desktop app does not download the speech model at runtime. Native host builds require the corresponding operating system and architecture.
+
+## Test and package
+
+```sh
+npm test
+npm run smoke:features
+npm run smoke:internet
+```
+
+The smoke tests require a graphical desktop and the local host binary. Use an isolated test account. The internet test simulates NAT and host failure on one machine.
+
+| Target | Build command |
+| --- | --- |
+| Windows x64, development | `npm run release -- windows-amd64` |
+| Windows x64, signed | `node release.mjs --signed-windows` |
+| macOS 15+ | `npm run release -- darwin-arm64` or `npm run release -- darwin-amd64` |
+| macOS 12–14 | `npm run release:monterey` on macOS with Python 3, Node headers and Xcode |
+
+Local installers are generated under `release/`. See the [release checklist](docs/RELEASE.md) for signing and verification. Development builds are unsigned on Windows and ad hoc signed on macOS. Windows security warnings for the 0.3.0 installer are under investigation. Keep OS protections enabled.
+
+## Network and privacy
+
+LiveKit forwards end-to-end encrypted media. A participant who hosts a meeting can hear it like any other participant. Internet discovery uses public HyperDHT bootstrap nodes and STUN. These services can see network metadata. Disable internet discovery for LAN-only operation. Some networks block direct connectivity. An optional backup server requires separate deployment and configuration.
+
+Read the [security model](SECURITY.md) before sharing invitations or deploying a server. The [Russian manual](README.ru.md) covers routing, host election and troubleshooting.
+
+## License
+
+Original project code is licensed under [Apache License 2.0](LICENSE). Dependencies and model files retain their own licenses. See [third-party notices](build/notices), the npm lockfile and the LiveKit license copied by the host build.

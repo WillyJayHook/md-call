@@ -1,0 +1,215 @@
+const path=require('node:path')
+const {announce,discover}=require('./discovery.cjs')
+const api=process.env.MD_API
+const ws=process.env.MD_WS
+if(api||ws){
+  if(!api||!ws||(!api.startsWith('https://')&&api!=='http://127.0.0.1:8787')||
+    (!ws.startsWith('wss://')&&ws!=='ws://127.0.0.1:7880'))throw Error('Проверьте MD_API и MD_WS')
+}
+async function backup(room,name){
+  if(!api)throw Error('Резерв не настроен')
+  const res=await fetch(api+'/join',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room,name}),signal:AbortSignal.timeout(10000)})
+  if(!res.ok)throw Error('API '+res.status)
+  return {ws,token:(await res.json()).token,route:'backup'}
+}
+module.exports=function routing(app,ipcMain){
+  const os=require('node:os')
+  const fs=require('node:fs')
+  const sessions=new Map()
+  const binary=path.join(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'../.local'),'bin',
+    process.platform==='win32'?'livekit-server.exe':'livekit-server')
+  const testing=process.env.MD_TEST_LOOPBACK==='1'
+  const networks=new Map()
+  const forced=testing&&process.env.MD_TEST_INTERNET==='1'
+  const online=forced||(!testing&&process.env.MD_INTERNET!=='0')
+  const stun=(process.env.MD_STUN||'stun.cloudflare.com:3478').split(',').map(s=>s.trim()).filter(Boolean)
+  const addresses=async()=>testing?['127.0.0.1']:(await import('./host.mjs')).interfaces()
+  function dispose(session){
+    session?.unannounce?.()
+    session?.standby?.close()
+    session?.close?.()
+  }
+  function closeNetwork(sender){
+    const net=networks.get(sender)
+    if(!net)return
+    networks.delete(sender)
+    sender.off('destroyed',net.cleanup)
+    sender.off('render-process-gone',net.cleanup)
+    sender.off('did-start-navigation',net.cleanup)
+    net.close()
+  }
+  ipcMain.handle('network',({sender},key,enabled)=>{
+    if(enabled&&networks.get(sender)?.secret===key)return
+    closeNetwork(sender)
+    if(!online||!enabled)return
+    const {Internet}=require('./internet.cjs')
+    const opts={}
+    if(forced){
+      opts.host='127.0.0.1'
+      opts.firewalled=false
+      opts.bootstrap=JSON.parse(process.env.MD_TEST_BOOTSTRAP)
+    }else if(process.env.MD_DHT_BOOTSTRAP)opts.bootstrap=process.env.MD_DHT_BOOTSTRAP.split(',')
+    const network=new Internet(key,opts)
+    networks.set(sender,network)
+    network.cleanup=()=>closeNetwork(sender)
+    sender.once('destroyed',network.cleanup)
+    sender.once('render-process-gone',network.cleanup)
+    sender.once('did-start-navigation',network.cleanup)
+  })
+  async function launch(sender,ip,room,name,port=17940){
+    const {hostRoom}=await import('./host.mjs')
+    const network=networks.get(sender)
+    const session=await hostRoom(binary,ip,room,name,port,network?stun:[])
+    if(network&&!network.closed){
+      const service=network.serve(session,ip,port)
+      const stop=session.close
+      session.close=()=>{service.close();stop()}
+      session.activate=()=>service.activate()
+    }
+    return session
+  }
+  function release(sender){
+    const prev=sessions.get(sender)
+    sessions.delete(sender)
+    prev?.cleanup()
+    dispose(prev?.pendingJoin)
+    dispose(prev)
+  }
+  app.on('before-quit',()=>{
+    for(const sender of sessions.keys())release(sender)
+    for(const sender of networks.keys())closeNetwork(sender)
+  })
+  ipcMain.handle('checkBackup',async(_,room,name)=>{await backup(room,name)})
+  ipcMain.handle('release',e=>{release(e.sender);closeNetwork(e.sender)})
+  ipcMain.handle('options',async()=>{
+    const ips=await addresses()
+    const capacity=ips.length&&fs.existsSync(binary)?
+      Math.min(32,os.availableParallelism())*4+Math.min(32,Math.floor(os.totalmem()/2**30)):0
+    return {backup:!!api,addresses:ips,capacity,online}
+  })
+  ipcMain.handle('probe',async({sender},route,room)=>{
+    const {checkHost}=await import('./host.mjs')
+    const direct=forced?null:await checkHost(route,room)
+    const network=networks.get(sender)
+    if(direct||!network)return direct
+    const state=await network.check(route)
+    if(state)network.recent={route,until:Date.now()+15000}
+    return state
+  })
+  ipcMain.handle('prepare',async({sender},ip)=>{
+    const current=sessions.get(sender)
+    if(!current||current.owner||current.route==='backup')return null
+    if(!ip){
+      current.pending=null
+      current.standby?.close()
+      current.standby=null
+      return null
+    }
+    if(current.standby)return current.standby.route
+    if(current.pending)return current.pending
+    const pending=(async()=>{
+      if(!(await addresses()).includes(ip))return null
+      const ports=testing?[17943,17946,17949]:[17940]
+      for(const port of ports){
+        try{
+          const next=await launch(sender,ip,current.room,current.name,port)
+          if(sessions.get(sender)!==current||current.pending!==pending){next.close();return null}
+          next.park()
+          current.standby=next
+          return next.route
+        }catch(e){if(e.code!=='EADDRINUSE')return null}
+      }
+      return null
+    })()
+    current.pending=pending
+    try{return await pending}finally{if(current.pending===pending)current.pending=null}
+  })
+  ipcMain.handle('discover',async({sender},ip,key,room)=>{
+    const local=forced?null:await discover(ip,key)
+    if(local)return local
+    const found=await networks.get(sender)?.discover()
+    if(found)networks.get(sender).recent={route:found,until:Date.now()+15000}
+    if(found||!api)return found||null
+    // A lookup must never create a second, empty room on the reserve.
+    const response=await fetch(api+'/active',{method:'POST',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({room}),signal:AbortSignal.timeout(4500)})
+    return response.status===204?'backup':null
+  })
+  ipcMain.handle('rollback',({sender})=>{
+    const prev=sessions.get(sender)
+    if(prev){dispose(prev.pendingJoin);prev.pendingJoin=null}
+  })
+  ipcMain.handle('commit',({sender},ip,key)=>{
+    let current=sessions.get(sender)
+    if(!current)throw Error('Соединение закрыто')
+    if(current.pendingJoin){
+      const staged=current.pendingJoin
+      current.pendingJoin=null
+      release(sender)
+      attach(sender,staged)
+      current=staged
+    }
+    current.activate?.()
+    if(current.route==='backup')closeNetwork(sender)
+    if(current.owner||current.route==='backup'){
+      current.unannounce=announce(ip,key,current.route)
+    }
+  })
+  function attach(sender,session){
+    sessions.set(sender,session)
+    const cleanup=()=>{
+      if(sessions.get(sender)===session)release(sender)
+      sender.off('destroyed',cleanup)
+      sender.off('render-process-gone',cleanup)
+      sender.off('did-start-navigation',cleanup)
+    }
+    sender.once('destroyed',cleanup)
+    sender.once('render-process-gone',cleanup)
+    sender.once('did-start-navigation',cleanup)
+    session.cleanup=cleanup
+  }
+  ipcMain.handle('join',async({sender},room,name,route,ip,stage=false)=>{
+    const {joinHost}=await import('./host.mjs')
+    const previous=sessions.get(sender)
+    const network=networks.get(sender)
+    let session,owner=false,tunnel=false
+    if(previous?.standby?.route===route&&previous.room===room){
+      session=previous.standby
+      await session.promote()
+      previous.standby=null
+      owner=true
+    }
+    if(!session){
+      if(route==='host'){
+        if(!(await addresses()).includes(ip))throw Error('Нет сетевого адреса')
+        session=await launch(sender,ip,room,name)
+        owner=true
+      }else if(route==='backup')session=await backup(room,name)
+      else{
+        const viaDHT=network?.recent?.route===route&&network.recent.until>Date.now()
+        if(!forced&&!viaDHT){
+          try{session=await joinHost(route,room,name)}
+          catch(e){if(!network)throw e}
+        }
+        if(!session&&network){
+          const bridge=await network.bridge(route)
+          try{session=await joinHost(route,room,name,bridge);tunnel=true}
+          catch(e){bridge.close();throw e}
+        }
+        if(!session)throw Error('Маршрут недоступен')
+      }
+    }
+    if(sender.isDestroyed()||sessions.get(sender)!==previous){session.close?.();throw Error('Окно закрыто')}
+    Object.assign(session,{room,name,owner})
+    if(stage&&previous){
+      dispose(previous.pendingJoin)
+      previous.pendingJoin=session
+    }else{
+      release(sender)
+      attach(sender,session)
+    }
+    return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,
+      iceServers:network&&session.route!=='backup'?[{urls:stun.map(addr=>'stun:'+addr)}]:[]}
+  })
+}

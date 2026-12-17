@@ -1,0 +1,136 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src wss: https: ws://127.0.0.1:* http://127.0.0.1:*; img-src 'self' data:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'">
+<title>МД Связь</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#11685e"/><path d="M8 17v4m4-8v10m4-8v6m4-4v3m4-5v6m4-8v10m4-6v4M12 27q8 6 16 0" stroke="#a9f6d9" stroke-width="2.4" stroke-linecap="round"/></svg>МД Связь</div>
+ <div id="top"><button id="calendarOpen" data-icon="calendar">Календарь</button><button id="speechOpen" data-icon="transcript">Расшифровка</button><time id="clock"></time><button id="options" class="icon" title="Настройки подключения" aria-label="Настройки подключения" data-icon="settings"></button></div>
+ <div class="live"><span id="status" role="status">Локальный клиент</span><time id="elapsed"></time></div>
+ <div class="live actions"><button id="meetingId" hidden data-icon="key" title="Скопировать приватный ID встречи">ID</button>
+ <button id="chatOpen" data-icon="chat" aria-label="Чат" aria-controls="chat" aria-expanded="false" title="Чат встречи"><span id="unread" hidden></span></button><button id="people" aria-expanded="false" aria-controls="panel" data-icon="users"><span id="count"></span></button><button id="copy" data-icon="invite">Пригласить</button></div>
+</header>
+<main id="lobby">
+ <div class="welcome">
+  <div class="previewBox">
+   <div id="preview">
+    <canvas id="vista" width="1440" height="1000" aria-hidden="true"></canvas>
+    <button id="editAvatar" aria-label="Изменить аватар" title="Изменить аватар"><span id="avatar"></span><i data-icon="photo"></i></button>
+    <span class="previewTag"><i></i>Предпросмотр</span>
+    <div class="devices">
+     <button id="preMic" aria-label="Включить микрофон"></button>
+     <button id="preCam" aria-label="Включить камеру"></button>
+     <button id="hardware" data-icon="sliders" title="Выбрать устройства" aria-label="Выбрать устройства"></button>
+    </div>
+    <div id="meter" hidden><i></i></div>
+   </div>
+   <div id="mediaHint"></div>
+  </div>
+  <section class="start">
+   <h1>Начать встречу</h1>
+   <label for="name">Ваше имя</label>
+   <div class="field" data-icon="user"><input id="name" maxlength="48" placeholder="Имя и фамилия" autocomplete="off"></div>
+   <button class="primary" disabled id="create" data-icon="plus">Создать встречу</button>
+   <div class="or">или</div>
+   <label for="link">Ссылка или ID встречи</label>
+   <div class="field" data-icon="link"><input id="link" type="password" placeholder="Вставьте ссылку или ID" autocomplete="off"><button id="paste" class="icon" title="Вставить из буфера обмена" aria-label="Вставить из буфера обмена" data-icon="paste"></button></div>
+   <button id="join">Присоединиться<span data-icon="arrow"></span></button>
+   <div id="error" role="alert" hidden></div>
+  </section>
+ </div>
+ <div id="foot"><span data-icon="shield">Сквозное шифрование</span><span id="ipHint" hidden>Сервисы поиска видят ваш IP-адрес</span><button id="mode" data-icon="globe"><span></span><i data-icon="chevron"></i></button></div>
+</main>
+<main hidden id="call">
+ <div id="recorders" role="status"></div>
+ <div class="stage">
+  <div id="grid"></div>
+  <aside id="chat" hidden>
+   <div class="row"><h2>Чат встречи</h2><button class="icon" id="hideChat" data-icon="close" aria-label="Закрыть чат"></button></div>
+   <div class="privacy" data-icon="shield">Всем в этой встрече · E2EE</div>
+   <div id="messages" role="log" aria-live="polite"></div>
+   <div id="upload" hidden><span></span><button class="icon" id="cancelUpload" data-icon="close" aria-label="Отменить передачу"></button></div>
+   <div class="compose"><button class="icon" id="attach" data-icon="attach" title="Прикрепить файл до 10 МБ" aria-label="Прикрепить файл"></button>
+    <textarea id="draft" rows="2" maxlength="1600" placeholder="Сообщение…" aria-label="Сообщение"></textarea>
+    <button class="icon" id="send" data-icon="send" aria-label="Отправить" title="Отправить · Enter"></button>
+   </div>
+   <input type="file" id="attachment" hidden>
+   <small>Чат очищается при выходе. Сохраните нужные файлы заранее.</small>
+  </aside>
+  <aside id="panel" hidden>
+   <div class="row"><h2>Участники</h2><button class="icon" id="hidePanel" data-icon="close" aria-label="Закрыть список"></button></div>
+   <input type="search" id="search" placeholder="Найти участника" aria-label="Найти участника">
+   <div id="roster"></div><p id="noMatch" hidden>Никого не нашли</p>
+   <div id="succession"><span id="next"></span><button hidden id="transfer">Передать роль хоста</button><button id="move" hidden>Перейти на резерв</button></div>
+  </aside>
+ </div>
+ <div id="sources"></div>
+ <footer>
+  <div class="leftTools"><button id="inSpeech" class="icon" data-icon="transcript" aria-label="Расшифровка" title="Расшифровка записей"></button><button id="security" class="icon" data-icon="shield" title="Проверить шифрование" aria-label="Проверить шифрование"></button></div>
+  <div class="tools">
+   <button id="mic"></button><button id="cam"></button>
+   <button id="share" data-icon="screen">Экран</button><button id="rec"></button>
+  </div>
+  <button id="leave" data-icon="leave">Выйти</button>
+ </footer>
+</main>
+<dialog id="profile">
+ <div class="row"><h2>Ваш профиль</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <div id="portrait"></div><input id="photoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+ <div class="photoButtons"><button id="choosePhoto" data-icon="photo">Выбрать фото</button><button id="clearPhoto">Убрать</button></div>
+ <label for="profileName">Ваше имя</label><div class="field"><input id="profileName" maxlength="48" autocomplete="off"></div>
+ <p>Профиль сохранится на этом компьютере. Во встрече имя и фото видны участникам.</p>
+ <small id="photoError" role="alert"></small><button class="primary" id="saveProfile">Сохранить</button>
+</dialog>
+<dialog id="calendar">
+ <div class="row"><h2>Календарь</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <div class="calendarGrid">
+  <div><div class="row month"><button class="icon" id="prev" data-icon="prev" aria-label="Предыдущий месяц"></button><strong id="month"></strong><button class="icon" id="forward" data-icon="forward" aria-label="Следующий месяц"></button></div>
+   <div id="days"></div><button id="today">Сегодня</button>
+  </div>
+  <div class="agenda"><div class="row"><strong id="day"></strong><button id="schedule" class="primary" data-icon="plus">Встреча</button></div><div id="events"></div></div>
+ </div>
+ <p id="calHint">Время местное. Нажмите на дату с точкой, чтобы увидеть встречи. Участникам нужно передать ID отдельно.</p>
+</dialog>
+<dialog id="eventForm">
+ <div class="row"><h2 id="eventTitle">Новая встреча</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <label for="subject">Название</label><div class="field"><input id="subject" maxlength="90" placeholder="Планёрка"></div>
+ <label for="when">Начало по местному времени</label><div class="field"><input id="when" type="datetime-local"></div>
+ <label for="eventCode">Приватный ID</label><div class="field"><input id="eventCode" maxlength="64" autocomplete="off" placeholder="Создать автоматически"></div>
+ <small>Для своей встречи оставьте поле пустым. Для чужой вставьте полученный ID.</small>
+ <small id="eventError" role="alert"></small><button class="primary" id="saveEvent">Сохранить</button>
+</dialog>
+<dialog id="speech">
+ <div class="row"><h2>Расшифровка записи</h2><button class="icon close" data-icon="close" aria-label="Свернуть"></button></div>
+ <p>Whisper обрабатывает звук на вашем компьютере. Сначала остановите запись или выберите готовый файл.</p>
+ <input id="mediaFile" type="file" accept="audio/*,video/webm,video/mp4,.webm,.m4a,.wav,.mp3" hidden>
+ <div class="speechOptions"><button id="openFile" data-icon="file">Выбрать файл</button><button id="recent" hidden>Последняя запись</button>
+ <select id="lang" aria-label="Язык"><option value="russian">Русский</option><option value="english">English</option><option value="">Авто</option></select></div>
+ <div class="row"><span id="sourceName">Файл не выбран</span><button id="recognize" class="primary" disabled>Расшифровать</button></div>
+ <progress id="progress" max="1" hidden></progress><small id="speechState" role="status"></small>
+ <textarea id="transcript" spellcheck="false" aria-label="Текст расшифровки" placeholder="Здесь появится текст с временными метками. Его можно отредактировать."></textarea>
+ <div class="row"><button id="copyText" data-icon="paste">Копировать</button><button id="saveText" data-icon="download">Сохранить TXT</button></div>
+</dialog>
+<dialog id="settings">
+ <div class="row"><h2>Подключение</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <label for="address">Хост встречи</label><select id="address"></select>
+ <label class="opt" id="internetOption"><input type="checkbox" id="internet"><span>Поиск через интернет<small>Узлы HyperDHT и STUN видят ваш IP-адрес. Отключите для локальной сети.</small></span></label>
+ <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу принять роль хоста<small>Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
+ <button class="primary close">Готово</button>
+</dialog>
+<dialog id="deviceDialog">
+ <div class="row"><h2>Устройства</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <label for="audioInput">Микрофон</label><select id="audioInput"></select>
+ <label for="videoInput">Камера</label><select id="videoInput"></select>
+ <p>Если устройство не появилось, включите его в предпросмотре и разрешите доступ.</p>
+ <button id="apply" class="primary">Применить</button>
+</dialog>
+<dialog id="secure">
+ <div class="row"><h2>Сквозное шифрование</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <p>Сравните этот код с участниками через другой канал связи. Он должен совпадать у всех.</p><div id="code"></div>
+ <p id="insideId" hidden></p><p>Ссылка и ID содержат ключ встречи. Передавайте её только приглашённым участникам.</p>
+</dialog>
+<dialog id="picker">
+ <div class="row"><h2>Демонстрация</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <p>Выберите экран или окно. Чтобы добавить ещё один источник, снова нажмите «Экран».</p>
+ <div id="items"></div>
+</dialog>
+<div id="notice" role="status" hidden></div><script src="../dist/app.js"></script></body></html>
