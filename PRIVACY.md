@@ -1,0 +1,21 @@
+# Privacy policy for MD Call (МД Связь)
+
+This policy describes the desktop client and its default meeting services. It applies to the 0.3.0 preview. You can use local recording transcription without joining a call.
+
+## Local data
+
+- The app remembers your display name and optional photo in local browser storage. Edit the profile to change the name or remove the photo. The local calendar stores meeting titles, dates and private IDs using Electron safeStorage. Delete individual events in the calendar.
+- The meeting ID and full link each grant access to the meeting. Clipboard history and OS clipboard sync may retain invitations or copied transcripts.
+- The chat holds messages and attachments in memory during the meeting. Files you save remain on disk. Other participants may save or forward what they receive.
+- Recording saves a WebM file locally. The built-in Whisper model processes audio locally. The transcription feature does not upload the recording. Exported text and recordings stay in the folder you choose until you remove them. Seek permission before recording.
+- Use Windows Settings → Apps → Installed apps to uninstall the client, or quit and move the macOS app to Trash. Uninstalling may leave profile data and saved files behind. Remove those separately if needed.
+
+## Information exchanged during meetings
+
+Meeting participants receive your display name, shared profile image, media you enable, messages, files and call status. A participant may host the meeting or prepare to take over. End-to-end encryption protects media from the forwarding server. Participants, including a host who joins the call, can access shared content. Hosts and network operators may see connection addresses, timing and traffic volumes. Signaling services can see room identifiers and participant metadata.
+
+LAN discovery uses multicast. Internet discovery is on by default. When you create or join a meeting with this option enabled, [HyperDHT](https://github.com/holepunchto/hyperdht) peers can see network addresses and derived discovery identifiers. These nodes are independently operated. MD Call does not control their logs or retention. The default [Cloudflare STUN service](https://www.cloudflare.com/privacypolicy/) receives network address information to help establish connectivity. Turn off **Поиск через интернет** in connection settings before joining or creating a local meeting to avoid the app's public discovery services.
+
+A separately configured backup service can receive the room identifier, name and network information. Check its operator's privacy policy before using it. No backup endpoint is bundled in the default installer.
+
+For questions, use the [project issue tracker](https://github.com/WillyJayHook/md-call/issues) without personal information. Report security issues through [private reporting](SECURITY.md). GitHub handles site activity under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).

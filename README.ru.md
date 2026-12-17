@@ -1,6 +1,6 @@
 # МД Связь
 
-[English](README.md) · [Безопасность](SECURITY.md) · [Лицензия Apache 2.0](LICENSE)
+[English](README.md) · [Безопасность](SECURITY.md) · [Лицензия Apache 2.0](LICENSE) · [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
 
 ![Окно перед подключением](docs/images/ui-lobby.png)
 

@@ -8,4 +8,4 @@
 
 ## SignPath preparation
 
-The project uses Apache-2.0. Before applying, review [SignPath Foundation requirements](https://signpath.org/terms), document dependency licenses and build provenance, and identify actual reviewers and release approvers. Keep the signing job separate from untrusted pull requests. No signing service has approved this project. Only add provider attribution and a signing policy after enrollment.
+The project uses Apache-2.0. Before applying, review [SignPath Foundation requirements](https://signpath.org/terms), document dependency licenses and build provenance, and identify actual reviewers and release approvers. Keep the signing job separate from untrusted pull requests. No signing service has approved this project. Follow the [Code signing policy](../CODE_SIGNING.md). Add provider attribution only after enrollment. The certificate-based command above is for an independently acquired certificate. Foundation signing requires a separate integration and scope review.

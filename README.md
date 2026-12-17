@@ -1,6 +1,6 @@
 # МД Связь · MD Call
 
-[Русский](README.ru.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
+[Русский](README.ru.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
 
 Video meetings for macOS and Windows. One participant hosts a LiveKit server. When that participant leaves, another computer can take over. Recordings, transcripts and the meeting calendar stay on the computer that created them.
 
