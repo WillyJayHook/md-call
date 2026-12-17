@@ -44,6 +44,7 @@ class Internet {
     this.sockets=new Set()
     this.services=new Set()
     this.hints=new Map()
+    this.warm=new Map()
     this.closed=false
   }
   serve(session,ip,port,helper=false){
@@ -64,7 +65,19 @@ class Internet {
         if(data[0]===1){
           const response={route:session.route,state}
           if(helper)response.auth=derive(secret,'helper/'+s.handshakeHash.toString('hex')+'/'+session.route).toString('hex')
-          return s.end(JSON.stringify(response))
+          if(state!=='active')return s.end(JSON.stringify(response))
+          // Older guests simply close the probe. A new guest may reuse this
+          // Noise channel for the pinned TLS handshake without a second dial.
+          const idle=setTimeout(()=>s.destroy(),10000)
+          s.once('close',()=>clearTimeout(idle))
+          s.once('data',next=>{
+            clearTimeout(idle)
+            if(closed||session.state()!=='active'||next.length!==33||next[0]!==2||
+               !timingSafeEqual(next.subarray(1),proof(secret,s,2)))return s.destroy()
+            pipe(s,track(sockets,net.connect(port,ip)))
+          })
+          s.write(JSON.stringify({...response,reuse:true}))
+          return
         }
         if(data[0]!==2||state!=='active')return s.destroy()
         // Never take a destination from a peer.
@@ -118,6 +131,7 @@ class Internet {
   }
   async inspect(publicKey,nodes,helper=false){
     const s=await this.open(publicKey,1,nodes)
+    let kept=false
     try{
       const data=await timeout(first(s,'data'),3000)
       if(data.length>320)throw Error('Неверный маршрут')
@@ -125,8 +139,17 @@ class Internet {
       if(!validRoute(msg.route)||!['active','ready'].includes(msg.state)||
          !(helper?msg.auth===derive(this.secret,'helper/'+s.handshakeHash.toString('hex')+'/'+msg.route).toString('hex')
                   :identity(this.secret,msg.route).publicKey.equals(publicKey)))throw Error('Чужая встреча')
+      if(msg.reuse===true&&msg.state==='active'&&!this.closed&&!s.destroying&&!s.destroyed){
+        const id=publicKey.toString('hex')+'/'+msg.route
+        this.warm.get(id)?.destroy()
+        this.warm.set(id,s)
+        const timer=setTimeout(()=>s.destroy(),7500)
+        s.once('close',()=>{clearTimeout(timer);if(this.warm.get(id)===s)this.warm.delete(id)})
+        s.cancelExpiry=()=>clearTimeout(timer)
+        kept=true
+      }
       return msg
-    }finally{s.destroy()}
+    }finally{if(!kept)s.destroy()}
   }
   async check(route){
     if(!validRoute(route))return null
@@ -192,13 +215,22 @@ class Internet {
     if(!validRoute(route))throw Error('Неверный маршрут')
     const {publicKey}=peer||identity(this.secret,route)
     const hints=peer?.relayAddresses||this.hints.get(route)
+    const openGateway=()=>{
+      const id=publicKey.toString('hex')+'/'+route
+      const s=this.warm.get(id)
+      if(!s||s.destroying||s.destroyed)return this.open(publicKey,2,hints)
+      this.warm.delete(id)
+      s.cancelExpiry()
+      s.write(Buffer.concat([Buffer.from([2]),proof(this.secret,s,2)]))
+      return s
+    }
     const sockets=new Set()
     const listener=net.createServer(async client=>{
       track(sockets,client)
       try{
         const remote=peer?.community
           ?await require('./community.cjs').request(this.dht,this.secret,peer,this.sockets,route)
-          :await this.open(publicKey,2,hints)
+          :await openGateway()
         if(client.destroyed)remote.destroy()
         else pipe(client,remote)
       }catch{client.destroy()}

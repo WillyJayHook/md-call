@@ -139,7 +139,19 @@ async function main(){
    for(const w of [node,secondNode])await until(w,'desktop.volunteer().then(s=>s.hosts===1)')
    require('../client/internet.cjs').Internet.prototype.inspect=async()=>{throw Error('Direct route unavailable')}
  }
- const b=await join(community?'NetworkGuest':'B',link,process.env.MD_TEST_INTERNET==='1'?await run(a,'document.getElementById("insideId").textContent.slice(5)'):link)
+ let dropped=false
+ if(process.env.MD_TEST_JOIN_RETRY==='1'){
+   const internet=require('../client/internet.cjs').Internet.prototype
+   const bridge=internet.bridge
+   internet.bridge=async function(...args){
+     if(!dropped&&!args[1]){
+       dropped=true
+       throw Error('VPN route lost after discovery')
+     }
+     return bridge.apply(this,args)
+   }
+ }
+ const b=await join(community?'NetworkGuest':'B',link,process.env.MD_TEST_JOIN_RETRY!=='1'&&process.env.MD_TEST_INTERNET==='1'?await run(a,'document.getElementById("insideId").textContent.slice(5)'):link)
  await click(a,'mic')
  await click(a,'cam')
  for(let i=0;i<2;i++){
@@ -152,6 +164,10 @@ async function main(){
  await media(b)
  await chat(a,[b],'before transfer')
  console.log('initial media')
+ if(process.env.MD_TEST_JOIN_RETRY==='1'){
+   assert(dropped)
+   console.log('PASS automatic join after lost route')
+ }
  if(community){
    await verifyForwarding(b)
    await chat(b,[a],'via volunteer')

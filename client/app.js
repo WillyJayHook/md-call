@@ -378,7 +378,7 @@ async function watchPublication(r){
     }
   }
 }
-async function connect(value,create=false,destination=null,byId=false,mode='auto'){
+async function connect(value,create=false,destination=null,byId=false,mode='auto',retried=false){
   const name=$('name').value.trim()
   if(!name)throw Error('Введите имя')
   await settings
@@ -391,7 +391,8 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
   const ip=$('address').value
   const startHost=create&&ip!=='backup'
   let target=destination??(startHost?'host':byId?'find':info.route)
-  let r,w,retry=null,tcpTimer
+  const canRefresh=!retried&&mode==='auto'&&!previous&&!create&&target!=='backup'&&$('internet').checked
+  let r,w,retry=null,tcpTimer,refreshRoute=false
   let failure='Не удалось запустить сетевой модуль. Перезапустите приложение.'
   $('join').disabled=$('create').disabled=true
   if(!previous)$('status').textContent='Подключение…'
@@ -400,22 +401,25 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     if(!previous)await desktop.network(lookup,$('internet').checked&&target!=='backup',!create&&!$('eligible').checked,useCommunity())
     failure='Ошибка поиска встречи. Проверьте сеть и повторите вход.'
     if(!previous&&!create&&target!=='backup')$('status').textContent='Ищем хост встречи…'
-    if(mode==='auto'&&!previous&&!create&&target!=='backup'&&(byId||await desktop.probe(target,info.room)!=='active')){
+    if(mode==='auto'&&!previous&&!create&&target!=='backup'&&(retried||byId||await desktop.probe(target,info.room)!=='active')){
       $('status').textContent='Ищем текущий хост…'
       target=await desktop.discover(ip,lookup,info.room)
       if(target?.failure){
+        refreshRoute=canRefresh&&target.failure==='peer'
         failure={
           offline:'Нет ответа от сети поиска. Проверьте, разрешён ли UDP в вашей сети и VPN.',
           empty:'Встреча не найдена. Попросите хоста включить «Через интернет» до создания встречи и прислать актуальную ссылку.',
-          peer:'Нет доступного пути к хосту. Проверьте сеть или попросите третьего пользователя включить «Помогать другим встречам».',
+          peer:useCommunity()?'Встреча видна в сети поиска, но хост не отвечает и доступного посредника нет. Попробуйте другую локацию VPN или попросите третьего пользователя включить «Помогать другим встречам».':'Встреча видна в сети поиска, но хост не отвечает. Включите «Сеть клиентов» или смените локацию VPN.',
           lan:'В локальной сети встреча не найдена. Для разных сетей включите «Через интернет» у обоих участников.'
         }[target.failure]||failure
         throw Error(failure)
       }
     }
-    failure='Хост найден, но защищённое подключение не установлено. Запросите свежую ссылку и повторите вход.'
+    refreshRoute=canRefresh&&target!=='backup'
+    failure='Хост ответил при поиске, но защищённый канал для входа открыть не удалось. Проверьте подключение обоих участников и попробуйте другую локацию VPN.'
     const fallback=$('internet').checked&&!create&&target!=='backup'
     const {token,ws,route,owner,tunnel,iceServers,mediaPort,relayed,community}=await desktop.join(info.room,name,target,ip,!!previous,mode)
+    refreshRoute=false
     retry=null
     const local=route!=='backup'
     const status=(local?(owner?'Вы хост':community?'Через сеть клиентов':relayed?'Через участника':tunnel?'Хост участника · HyperDHT':'Хост участника'):'Резерв')+' · E2EE'
@@ -430,8 +434,8 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     await keyProvider.setKey(info.key)
     await r.setE2EEEnabled(true)
     failure='Хост ответил, но нет связи с LiveKit. Попробуйте повторить вход из другой сети.'
+    if(fallback&&!owner)retry=nextPath(mode,relayed,useCommunity(),tunnel,community)
     r.once(E.SignalConnected,()=>{
-      if(fallback&&!owner)retry=nextPath(mode,relayed,useCommunity(),tunnel,community)
       if(mediaPort){
         tcpTimer=setTimeout(()=>tcpCandidate(r,mediaPort),relayed?0:3500)
       }
@@ -536,6 +540,14 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     else{
       await desktop.release()
       $('status').textContent='Локальный клиент'
+    }
+    if(refreshRoute){
+      // release() closed the old guest socket. Rediscover with a fresh NAT
+      // mapping once, retaining the original invitation and identity.
+      notice('Связь с хостом прервалась. Повторяем поиск…')
+      await pause(900)
+      joining=false
+      return await connect(value,false,null,byId,'auto',true)
     }
     if(retry){
       joining=false

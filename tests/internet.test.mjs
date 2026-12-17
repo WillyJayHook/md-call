@@ -35,11 +35,16 @@ test('Закрытая DHT, проверка хоста, поиск и двус�
   assert.equal(await stranger.discover(),null)
   assert.equal(stranger.lookupState,'empty')
   assert.equal(await guest.check(route),'active')
+  // The VPN allows the initial probe but refuses a new DHT handshake.
+  let attempts=0
+  guest.open=async()=>{attempts++;throw Error('new dial blocked')}
   const bridge=await guest.bridge(route)
   const s=connect(bridge.port,bridge.host)
   const data=randomBytes(4500)
   s.write(data)
   assert.deepEqual((await once(s,'data'))[0],data)
+  assert.equal(attempts,0)
+  assert.equal(guest.warm.size,0)
   s.destroy()
 })
 
