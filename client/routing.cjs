@@ -13,7 +13,7 @@ async function backup(room,name){
   if(!res.ok)throw Error('API '+res.status)
   return {ws,token:(await res.json()).token,route:'backup'}
 }
-module.exports=function routing(app,ipcMain){
+module.exports=function routing(app,ipcMain,updating=()=>false){
   const os=require('node:os')
   const fs=require('node:fs')
   const sessions=new Map()
@@ -39,18 +39,22 @@ module.exports=function routing(app,ipcMain){
     sender.off('did-start-navigation',net.cleanup)
     net.close()
   }
-  ipcMain.handle('network',({sender},key,enabled)=>{
+  ipcMain.handle('network',({sender},key,enabled,guest=false)=>{
     if(enabled&&networks.get(sender)?.secret===key)return
     closeNetwork(sender)
     if(!online||!enabled)return
-    const {Internet}=require('./internet.cjs')
+    const {deferredInternet}=require('./deferred.cjs')
     const opts={}
     if(forced){
       opts.host='127.0.0.1'
       opts.firewalled=false
       opts.bootstrap=JSON.parse(process.env.MD_TEST_BOOTSTRAP)
     }else if(process.env.MD_DHT_BOOTSTRAP)opts.bootstrap=process.env.MD_DHT_BOOTSTRAP.split(',')
-    const network=new Internet(key,opts)
+    const start=()=>{
+      const {Internet}=require('./internet.cjs')
+      return new Internet(key,opts)
+    }
+    const network=guest?deferredInternet(key,start):start()
     networks.set(sender,network)
     network.cleanup=()=>closeNetwork(sender)
     sender.once('destroyed',network.cleanup)
@@ -62,7 +66,9 @@ module.exports=function routing(app,ipcMain){
     const network=networks.get(sender)
     const session=await hostRoom(binary,ip,room,name,port,network?stun:[])
     if(network&&!network.closed){
-      const service=network.serve(session,ip,port)
+      let service
+      try{service=network.serve(session,ip,port)}
+      catch(e){session.close();throw e}
       const stop=session.close
       session.close=()=>{service.close();stop()}
       session.activate=()=>service.activate()
@@ -86,7 +92,9 @@ module.exports=function routing(app,ipcMain){
     const ips=await addresses()
     const capacity=ips.length&&fs.existsSync(binary)?
       Math.min(32,os.availableParallelism())*4+Math.min(32,Math.floor(os.totalmem()/2**30)):0
-    return {backup:!!api,addresses:ips,capacity,online}
+    const windows=process.platform==='win32'&&!testing
+    const lanInstalled=windows&&app.isPackaged&&fs.existsSync(path.join(process.resourcesPath,'lan-host.v1'))
+    return {backup:!!api,addresses:ips,capacity,online,windows,lanInstalled}
   })
   ipcMain.handle('probe',async({sender},route,room)=>{
     const {checkHost}=await import('./host.mjs')
@@ -170,6 +178,7 @@ module.exports=function routing(app,ipcMain){
     session.cleanup=cleanup
   }
   ipcMain.handle('join',async({sender},room,name,route,ip,stage=false)=>{
+    if(updating())throw Error('Идёт установка обновления')
     const {joinHost}=await import('./host.mjs')
     const previous=sessions.get(sender)
     const network=networks.get(sender)
@@ -212,4 +221,5 @@ module.exports=function routing(app,ipcMain){
     return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,
       iceServers:network&&session.route!=='backup'?[{urls:stun.map(addr=>'stun:'+addr)}]:[]}
   })
+  return ()=>sessions.size>0
 }

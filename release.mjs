@@ -17,6 +17,8 @@ for(const target of selected.length?selected:targets){
   const arm=target.endsWith('arm64')
   execFileSync(process.execPath,['build-host.mjs',target],{stdio:'inherit',env:monterey?
     {...process.env,GOTOOLCHAIN:'go1.26.12',MACOSX_DEPLOYMENT_TARGET:'12.0'}:process.env})
+  if(!windows)execFileSync('xcrun',['clang','-arch',arm?'arm64':'x86_64','-mmacosx-version-min=12.0',
+    '-Os','build/mac-swap.c','-o','.local/release/'+target+'/md-swap'])
   await build({
     targets:(windows?Platform.WINDOWS:Platform.MAC).createTarget(windows?'nsis':'dmg',arm?Arch.arm64:Arch.x64),
     publish:'never',
@@ -27,7 +29,7 @@ for(const target of selected.length?selected:targets){
         execFileSync('python3',['build/monterey/verify.py',appOutDir+'/МД Связь.app',arm?'arm64':'x86_64'],{stdio:'inherit'})
       }}:{}),
       files:['client/*.cjs','client/host.mjs','client/index.html','client/style.css','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*'],
-      extraResources:[{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt']}],
+      extraResources:[{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt',...(windows?[]:['md-swap'])]}],
       asarUnpack:['**/*.node'],npmRebuild:false,
       artifactName:'MDCall-${version}-'+(monterey?'macOS12-':'')+(windows?'Windows-x64':arm?'Mac-AppleSilicon':'Mac-Intel')+'.${ext}',
       mac:{...(monterey?{minimumSystemVersion:'12.0',signIgnore:['\\.pak$']}:{}),category:'public.app-category.social-networking',identity:'-',hardenedRuntime:false,
@@ -37,7 +39,8 @@ for(const target of selected.length?selected:targets){
           NSLocalNetworkUsageDescription:'Поиск и подключение к участникам встречи в вашей сети.'}},
       dmg:{sign:false,writeUpdateInfo:false},
       ...(windows?signing:{}),
-      nsis:{oneClick:false,perMachine:false,allowElevation:false,createDesktopShortcut:true,
+      nsis:{oneClick:false,perMachine:false,allowElevation:true,selectPerMachineByDefault:true,
+        include:"build/windows-firewall.nsh",createDesktopShortcut:true,
         createStartMenuShortcut:true,runAfterFinish:true,unicode:true}
     }
   })

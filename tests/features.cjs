@@ -56,6 +56,12 @@ async function main(){
  await click(a,'#events .primary')
  await until(a,'!document.getElementById("call").hidden')
  await run(b,'document.querySelector("#name").value="Алексей";document.querySelector("#link").value='+JSON.stringify(code))
+ // Simulate the per-user Windows guest and reject any standby launch.
+ await run(b,'document.getElementById("eligible").checked=false')
+ const {ipcMain}=require('electron')
+ ipcMain.removeHandler('prepare')
+ let standbyRequests=0
+ ipcMain.handle('prepare',(_,ip)=>{if(ip)standbyRequests++;return null})
  await click(b,'#join')
  await until(b,'document.getElementById("count").textContent==="2"')
  await until(a,'document.getElementById("count").textContent==="2"')
@@ -76,6 +82,7 @@ async function main(){
  await click(b,'#send')
  await until(a,'document.getElementById("messages").textContent.includes("Спасибо")')
  await snap(a,'chat')
+ assert.equal(standbyRequests,0)
  console.log('avatar + two-way chat + verified file',data.length)
  for(const w of [b,a]){
    await click(w,'#leave')

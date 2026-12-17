@@ -1,6 +1,6 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.3.0 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.4.0 preview. You can use local recording transcription without joining a call.
 
 ## Local data
 
@@ -9,6 +9,10 @@ This policy describes the desktop client and its default meeting services. It ap
 - The chat holds messages and attachments in memory during the meeting. Files you save remain on disk. Other participants may save or forward what they receive.
 - Recording saves a WebM file locally. The built-in Whisper model processes audio locally. The transcription feature does not upload the recording. Exported text and recordings stay in the folder you choose until you remove them. Seek permission before recording.
 - Use Windows Settings → Apps → Installed apps to uninstall the client, or quit and move the macOS app to Trash. Uninstalling may leave profile data and saved files behind. Remove those separately if needed.
+
+## Software updates
+
+By default, the packaged client checks GitHub Releases on startup and downloads a matching newer installer from GitHub and its content delivery network. GitHub receives the network address, request headers and requested file paths, which can indicate the release, platform and CPU architecture. The updater does not transmit meeting IDs, profile data, recordings or transcripts. The verified installer is cached in the application data directory. Disable startup checks in settings for subsequent launches. Manual checks use the same services. LAN discovery settings do not control software updates. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Information exchanged during meetings
 

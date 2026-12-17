@@ -1,6 +1,6 @@
 {
   "name": "md-call",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "dependencies": {
     "hyperdht": "^6.37.0",
@@ -24,7 +24,9 @@
     "release": "node release.mjs",
     "release:monterey": "bash build/monterey/prepare.sh && node release.mjs --monterey",
     "smoke:ui": "npm run build && electron tests/ui.cjs",
-    "smoke:features": "npm run build && electron tests/features.cjs"
+    "smoke:features": "npm run build && electron tests/features.cjs",
+    "updates:prepare": "node build/updates.mjs",
+    "updates:draft": "node build/updates.mjs --draft"
   },
   "devDependencies": {
     "@huggingface/transformers": "^3.8.1",

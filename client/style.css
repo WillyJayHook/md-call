@@ -252,3 +252,11 @@ textarea{font:inherit;resize:none;outline-offset:1px}
  .leftTools{gap:4px}
  .leftTools .icon{width:36px}
 }
+#updateBanner{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#dff4eb;color:#174e44;padding:10px 14px 10px 20px;width:min(100%,1080px);margin:0 auto 8px;border-radius:16px;font-weight:550}
+#updateBanner button,#updateAction{font-size:14px;min-height:36px}
+#updateMeter,#updating progress{accent-color:var(--green)}
+.updates{border-top:1px solid var(--line);margin:16px 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.updates .opt{margin:12px 0 6px}
+#updateState{color:var(--muted)}
+#updateAction{background:#dff4eb;color:var(--green)}
+#settings{max-height:92vh;overflow:auto}

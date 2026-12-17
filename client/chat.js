@@ -11,6 +11,12 @@ const validPhoto=data=>typeof data==='string'&&data.length<=8200&&/^data:image\/
 export function chat(notice,refresh){
   let active,upload,used=0,unread=0
   const files=new Map(),photos=new Map(),seen=new Set()
+  function recipients(){
+    const available=!!active?.r.remoteParticipants.size
+    $('send').disabled=!available||!!active?.sending
+    $('attach').disabled=!available||!!upload
+    $('draft').placeholder=available?'Сообщение…':'Дождитесь подключения участников…'
+  }
   function updateCount(){
     $('unread').hidden=unread===0;$('unread').textContent=unread>99?'99+':String(unread)
   }
@@ -165,7 +171,7 @@ export function chat(notice,refresh){
     const draft=$('draft'),text=draft.value.trim(),ctx=active
     if(!text||!ctx)return
     if(!ctx.r.remoteParticipants.size)return notice('Во встрече пока нет других участников')
-    $('send').disabled=true
+    ctx.sending=true;recipients()
     try{
       await deliver(ctx,{type:'text',id:crypto.randomUUID(),text})
       if(ctx!==active)return
@@ -211,8 +217,8 @@ export function chat(notice,refresh){
         notice(job.cancelled?'Передача отменена':'Передача прервана. Отправьте файл ещё раз.')
       }
     }finally{
-      if(upload===job){upload=null;$('attach').disabled=false;$('upload').hidden=true}
+      if(upload===job){upload=null;recipients();$('upload').hidden=true}
     }
   }
-  return {bind,reset,face}
+  return {bind,reset,face,recipients}
 }

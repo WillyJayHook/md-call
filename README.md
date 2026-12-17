@@ -56,6 +56,18 @@ The smoke tests require a graphical desktop and the local host binary. Use an is
 
 Local installers are generated under `release/`. See the [release checklist](docs/RELEASE.md) for signing and verification. Development builds are unsigned on Windows and ad hoc signed on macOS. Windows security warnings for the 0.3.0 installer are under investigation. Keep OS protections enabled.
 
+## Updates from GitHub Releases
+
+Install 0.4.0 or later manually once. On startup the packaged app checks the latest stable GitHub release, verifies a project-signed Ed25519 manifest and downloads the matching installer. Restart from the lobby when ready. Disable startup checks or check manually in settings. The check is independent of the internet discovery switch.
+
+The maintainer can run `npm run updates:prepare` to sign all five final artifacts or `npm run updates:draft` to prepare a draft in GitHub Releases. Only stable releases marked Latest reach clients. See the [release checklist](docs/RELEASE.md) and [update guide in Russian](docs/UPDATES.md).
+
+## Windows installation
+
+The all-users installer offers to configure LAN hosting in the default Program Files directory. This requires administrator approval. Rules are limited to the two installed executables, the Private profile and local subnet. They cover discovery (UDP 17939), signaling (TCP 17940) and media (TCP 17941, UDP 17942 and 49000–49999). Uninstall removes those rules. Existing Windows blocks and organizational policy still apply. Internet connections and public networks may still trigger prompts.
+
+Per-user setup makes no firewall changes. Without the LAN setup marker, automatic standby hosting starts disabled on Windows. The connection settings remember an explicit choice. Starting a meeting yourself can still launch LiveKit.
+
 ## Network and privacy
 
 LiveKit forwards end-to-end encrypted media. A participant who hosts a meeting can hear it like any other participant. Internet discovery uses public HyperDHT bootstrap nodes and STUN. These services can see network metadata. Disable internet discovery for LAN-only operation. Some networks block direct connectivity. An optional backup server requires separate deployment and configuration.

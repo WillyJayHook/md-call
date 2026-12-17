@@ -1,7 +1,8 @@
 const {app,BrowserWindow,desktopCapturer,dialog,ipcMain,session}=require('electron')
 const {open}=require('node:fs/promises')
 const path=require('node:path')
-require('./routing.cjs')(app,ipcMain)
+let updating=()=>false
+const inCall=require('./routing.cjs')(app,ipcMain,()=>updating())
 let file,selected,win,currentPath,last,serial=0
 async function finish(){
   const current=file;file=null
@@ -57,5 +58,6 @@ app.whenReady().then(()=>{
       return data
     }finally{await handle.close()}
   })
+  updating=require('./updates.cjs').setup(require('electron'),win,()=>!!file||inCall())
   win.loadFile(path.join(__dirname,'index.html'))
 })

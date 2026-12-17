@@ -10,6 +10,7 @@
  <button id="chatOpen" data-icon="chat" aria-label="Чат" aria-controls="chat" aria-expanded="false" title="Чат встречи"><span id="unread" hidden></span></button><button id="people" aria-expanded="false" aria-controls="panel" data-icon="users"><span id="count"></span></button><button id="copy" data-icon="invite">Пригласить</button></div>
 </header>
 <main id="lobby">
+ <div id="updateBanner" hidden role="status"><span id="updateText"></span><progress id="updateMeter" max="100" hidden></progress><button id="restartUpdate" class="primary" hidden></button></div>
  <div class="welcome">
   <div class="previewBox">
    <div id="preview">
@@ -109,11 +110,14 @@
  <textarea id="transcript" spellcheck="false" aria-label="Текст расшифровки" placeholder="Здесь появится текст с временными метками. Его можно отредактировать."></textarea>
  <div class="row"><button id="copyText" data-icon="paste">Копировать</button><button id="saveText" data-icon="download">Сохранить TXT</button></div>
 </dialog>
+<dialog id="updating"><h2>Устанавливаем обновление…</h2><p>Дождитесь перезапуска приложения.</p><progress></progress></dialog>
 <dialog id="settings">
  <div class="row"><h2>Подключение</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <label for="address">Хост встречи</label><select id="address"></select>
  <label class="opt" id="internetOption"><input type="checkbox" id="internet"><span>Поиск через интернет<small>Узлы HyperDHT и STUN видят ваш IP-адрес. Отключите для локальной сети.</small></span></label>
- <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу принять роль хоста<small>Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
+ <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу принять роль хоста<small id="hostHint">Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
+ <div class="updates"><label class="opt"><input type="checkbox" id="autoUpdates"><span>Обновления при запуске<small>Проверять GitHub и загружать новые версии. Перезапуск по вашему выбору.</small></span></label>
+ <div class="row"><small id="updateState" role="status"></small><button id="updateAction" type="button">Проверить</button></div></div>
  <button class="primary close">Готово</button>
 </dialog>
 <dialog id="deviceDialog">

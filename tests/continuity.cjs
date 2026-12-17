@@ -2,6 +2,7 @@ const {app,BrowserWindow,dialog,ipcMain}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
+app.setPath('userData',fs.mkdtempSync(path.join(require('node:os').tmpdir(),'md-handoff-')))
 app.commandLine.appendSwitch('use-fake-device-for-media-stream')
 app.commandLine.appendSwitch('use-fake-ui-for-media-stream')
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required')
@@ -71,6 +72,8 @@ async function join(name,link,input=link){
 }
 async function chat(from,to,message){
  const quoted=JSON.stringify(message)
+ // Media can arrive before the sender has received all roster updates.
+ await until(from,'Number(document.getElementById("count").textContent)>='+String(to.length+1))
  await until(from,'!document.getElementById("send").disabled')
  await run(from,'document.getElementById("draft").value='+quoted)
  await click(from,'send')
@@ -93,6 +96,7 @@ async function main(){
  await setup(a,'A')
  await click(a,'create')
  await until(a,'!document.getElementById("call").hidden')
+ assert(await run(a,'document.getElementById("send").disabled && document.getElementById("attach").disabled'))
  const link=await copy(a)
  const b=await join('B',link,process.env.MD_TEST_INTERNET==='1'?await run(a,'document.getElementById("insideId").textContent.slice(5)'):link)
  await click(a,'mic')
@@ -160,7 +164,7 @@ app.on('web-contents-created',(_,wc)=>wc.on('console-message',d=>{if(d.level==='
 async function fail(e){
  console.error(e)
  for(const w of windows){
-   try{console.log(await run(w,'[document.body.innerText.slice(0,380),[...document.querySelectorAll("video")].map(v=>v.videoWidth),document.querySelector("audio")?.srcObject?.getAudioTracks()[0]?.readyState]'));await run(w,'desktop.release()')}catch{}
+   try{console.log(await run(w,'[document.querySelector("#notice").textContent,document.querySelector("#messages").textContent,document.querySelector("#next").textContent,document.body.innerText.slice(0,380),[...document.querySelectorAll("video")].map(v=>v.videoWidth),document.querySelector("audio")?.srcObject?.getAudioTracks()[0]?.readyState]'));await run(w,'desktop.release()')}catch{}
  }
  app.exit(1)
 }

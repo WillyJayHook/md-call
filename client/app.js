@@ -1,3 +1,4 @@
+import {updateUI} from './update-ui.js'
 import {profile,calendar} from './planner.js'
 import {chat} from './chat.js'
 import {speech} from './speech.js'
@@ -66,6 +67,7 @@ function refresh(){
   if(!room)return
   const people=[room.localParticipant,...room.remoteParticipants.values()]
   $('count').textContent=String(people.length)
+  conversation.recipients()
   $('people').title='Участники и управление встречей'
   $('people').setAttribute('aria-label','Участники · '+people.length)
   $('grid').classList.toggle('solo',people.length===1)
@@ -151,7 +153,15 @@ function refresh(){
   speaking();fit()
 }
 let backupEnabled=false,moving=false,team,capacity=0
-const settings=desktop.options().then(({backup,addresses,capacity:score,online})=>{
+const settings=desktop.options().then(({backup,addresses,capacity:score,online,windows,lanInstalled})=>{
+  if(windows){
+    const value=localStorage.getItem('windowsStandby')
+    $('eligible').checked=value===null?!!lanInstalled:value==='true'
+    $('eligible').onchange=()=>localStorage.setItem('windowsStandby',String($('eligible').checked))
+    $('hostHint').textContent=lanInstalled
+      ?'Установщик добавил правила для частной локальной сети. В других сетях Windows может запросить доступ.'
+      :'При включении или создании встречи Windows может запросить доступ для МД Связи и LiveKit. Для участия в звонках эту опцию можно оставить выключенной.'
+  }
   $('internetOption').hidden=!online
   $('internet').checked=online
   networkLabel()
@@ -260,7 +270,7 @@ async function connect(value,create=false,destination=null,byId=false){
   if(!previous)$('status').textContent='Подключение…'
   try{
     const lookup=await discoveryKey(info)
-    if(!previous)await desktop.network(lookup,$('internet').checked&&target!=='backup')
+    if(!previous)await desktop.network(lookup,$('internet').checked&&target!=='backup',!create&&!$('eligible').checked)
     if(!previous&&!create&&target!=='backup')$('status').textContent='Ищем хост встречи…'
     if(!previous&&!create&&target!=='backup'&&(byId||await desktop.probe(target,info.room)!=='active')){
       $('status').textContent='Ищем текущий хост…'
@@ -387,9 +397,12 @@ async function leave(reason){
   $('lobby').hidden=false;$('call').hidden=true;$('status').textContent='Локальный клиент'
   if(reason)notice(reason)
 }
+let entering=false
+const updating=updateUI(()=>entering||joining||!!room||moving||!!stopRecording,notice)
 async function enter(create,event){
-  if(joining||room)return
+  if(entering||joining||room||updating())return
   if(create&&!event&&$('link').value.trim()&&!confirm('Вы вставили приглашение. Создать отдельную встречу?'))return
+  entering=true
   busy(true)
   try{
     const value=$('link').value.trim()
@@ -398,7 +411,7 @@ async function enter(create,event){
     else if(value.startsWith('mdcall://'))await connect(value)
     else await connect((await resolveId(value)).link,false,null,true)
   }
-  finally{busy(false)}
+  finally{entering=false;busy(false)}
 }
 button('create',()=>enter(true))
 button('join',()=>enter(false))
