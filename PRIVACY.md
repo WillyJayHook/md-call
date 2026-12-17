@@ -1,6 +1,10 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.4.0 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.5.2 preview. You can use local recording transcription without joining a call.
+
+## Connection diagnostics
+
+The app keeps up to 500 connection events in memory per window until you clear them or quit. You can preview and save a JSON report. It includes UTC timestamps, app and OS versions, CPU architecture, connectivity settings, route types, stages, outcomes and some timings. It excludes names, network addresses, raw errors, invitations, meeting identifiers, keys and call content. The app does not upload the report. Times and device details may identify a session when combined with other data. Share reports only with people you trust. Clearing the log leaves exported files on disk.
 
 ## Local data
 

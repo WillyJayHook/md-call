@@ -166,9 +166,9 @@ function unseal(secret,challenge,data){
   cipher.setAuthTag(data.subarray(-16))
   return Buffer.concat([cipher.update(data.subarray(12,-16)),cipher.final()]).toString()
 }
-function register(dht,secret,session,port,localKey){
+function register(dht,secret,session,port,localKey,log=()=>{}){
   const sockets=new Set(),links=new Map(),seen=new Set()
-  let closed=false,scanning=false
+  let closed=false,scanning=false,lastPool
   async function respond(peer,data){
     if(closed||data.length!==97||session.state()!=='active'||sockets.size>=40)return
     const challenge=data.subarray(32,65)
@@ -191,21 +191,31 @@ function register(dht,secret,session,port,localKey){
       const s=await dial(dht,peer,sockets)
       if(closed||!live(s))return s.destroy()
       links.set(id,s)
+      let confirmed=false
       const lease=idle(s,50000)
       const ping=setInterval(()=>s.write(Buffer.from([0])),20000)
-      s.once('close',()=>{links.delete(id);clearInterval(ping)})
+      s.once('close',()=>{links.delete(id);clearInterval(ping);if(!closed)log('nodeRegistration','lost')})
       s.on('data',d=>{
-        if(d.length===1&&d[0]===0)lease.refresh()
+        if(d.length===1&&d[0]===0){
+          if(!confirmed)log('nodeRegistration','ok')
+          confirmed=true
+          lease.refresh()
+        }
         else respond(peer,d).catch(()=>{})
       })
       s.write(Buffer.concat([Buffer.from([1]),slot(secret)]))
-    }catch{links.delete(id)}
+    }catch{links.delete(id);log('nodeRegistration','failed')}
   }
   async function refresh(){
     if(closed||scanning||links.size>=2)return
     scanning=true
     try{
-      for(const peer of await peers(dht,pool)){
+      const available=await peers(dht,pool)
+      if(closed)return
+      const poolState=available.length?'peer':'empty'
+      if(poolState!==lastPool)log('volunteer',poolState)
+      lastPool=poolState
+      for(const peer of available){
         if(closed||links.size>=2)break
         await attach(peer)
       }
@@ -234,9 +244,10 @@ async function request(dht,secret,peer,sockets,route){
     return s
   }catch(e){s.destroy();throw e}
 }
-async function find(dht,secret,sockets,expected){
+async function find(dht,secret,sockets,expected,log=()=>{}){
   try{
     const candidates=await peers(dht,topic(slot(secret)),4)
+    log('volunteer',candidates.length?'peer':'empty')
     return await Promise.any(candidates.map(async peer=>{
       const route=await request(dht,secret,peer,sockets)
       if(expected&&expected!==route)throw Error('Другой хост')

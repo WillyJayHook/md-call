@@ -57,6 +57,7 @@ test('Проверенный маршрут доступен до заверше
     destroy(){end()}
   }
   const guest=Object.create(Internet.prototype)
+  guest.log=()=>{}
   guest.dht={lookup:()=>query}
   guest.hints=new Map()
   guest.inspect=async()=>({state:'active',route:'verified'})

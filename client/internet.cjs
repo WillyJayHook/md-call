@@ -1,3 +1,4 @@
+const {reason}=require('./diagnostics.cjs')
 // The DHT carries rendezvous and a Noise connection to a single pinned
 // gateway. A participant may forward the pinned TLS stream one hop.
 const DHT=require('hyperdht')
@@ -35,12 +36,14 @@ function first(s,event){
   })
 }
 class Internet {
-  constructor(secret,options={}){
+  constructor(secret,options={},log=()=>{}){
+    this.log=log
     if(!/^[a-f0-9]{64}$/.test(secret))throw Error('Неверный ключ поиска')
     this.secret=secret
     this.topic=derive(secret,'active')
     this.dht=new DHT({...options,ephemeral:true})
-    this.dht.on('error',()=>{})
+    this.dht.on('error',err=>this.log('dht',reason(err)))
+    this.dht.on('network-change',()=>this.log('dht','changed'))
     this.sockets=new Set()
     this.services=new Set()
     this.hints=new Map()
@@ -61,6 +64,7 @@ class Internet {
         clearTimeout(expiry)
         if(data.length!==33||!timingSafeEqual(data.subarray(1),proof(secret,s,data[0])))return s.destroy()
         const state=session.state()
+        this.log('hostGateway',data[0]===1?'peer':'connected')
         if(!state)return s.destroy()
         if(data[0]===1){
           const response={route:session.route,state}
@@ -95,7 +99,8 @@ class Internet {
         const query=dht.announce(topic,pair,server.relayAddresses.slice(0,3))
         await timeout(query.finished(),15000,()=>query.destroy())
         published=true
-      }catch{published=false}
+        this.log(helper?'participant':'publication','ok')
+      }catch(error){published=false;this.log(helper?'participant':'publication',reason(error))}
       finally{
         announcing=false
         if(!closed)timer=setTimeout(announce,published?120000:4000)
@@ -125,7 +130,10 @@ class Internet {
   async open(publicKey,mode,nodes){
     if(this.closed)throw Error('Поиск завершён')
     const s=track(this.sockets,this.dht.connect(publicKey,{relayAddresses:nodes}))
-    await timeout(first(s,'open'),9000,()=>s.destroy())
+    const started=Date.now()
+    try{await timeout(first(s,'open'),9000,()=>s.destroy())}
+    catch(err){this.log('peerHandshake',reason(err),Date.now()-started);throw err}
+    this.log('peerHandshake','ok',Date.now()-started)
     s.write(Buffer.concat([Buffer.from([mode]),proof(this.secret,s,mode)]))
     return s
   }
@@ -157,6 +165,12 @@ class Internet {
     catch{return null}
   }
   async discover(helper=false,expected=null){
+    const start=Date.now()
+    const result=await this.searchRoute(helper,expected)
+    this.log(helper?'participant':'dht',result?'ok':helper?'unavailable':this.lookupState,Date.now()-start)
+    return result
+  }
+  async searchRoute(helper,expected){
     if(this.closed)return null
     if(!helper)this.lookupState='offline'
     // Keep probes alive across retries. A slow DHT traversal must not delay
@@ -204,11 +218,13 @@ class Internet {
     finally{stopped=true;clearTimeout(timer);wake?.();query?.destroy()}
   }
   registerRoom(session,port,localKey){
-    return require('./community.cjs').register(this.dht,this.secret,session,port,localKey)
+    return require('./community.cjs').register(this.dht,this.secret,session,port,localKey,this.log)
   }
   async communityRoute(expected){
     if(this.closed)return null
-    const result=await require('./community.cjs').find(this.dht,this.secret,this.sockets,expected)
+    const start=Date.now()
+    const result=await require('./community.cjs').find(this.dht,this.secret,this.sockets,expected,this.log)
+    this.log('volunteerLookup',validRoute(result?.route)?'ok':'unavailable',Date.now()-start)
     return validRoute(result?.route)?result:null
   }
   async bridge(route,peer){
@@ -218,7 +234,11 @@ class Internet {
     const openGateway=()=>{
       const id=publicKey.toString('hex')+'/'+route
       const s=this.warm.get(id)
-      if(!s||s.destroying||s.destroyed)return this.open(publicKey,2,hints)
+      if(!s||s.destroying||s.destroyed){
+        this.log('bridge','fresh')
+        return this.open(publicKey,2,hints)
+      }
+      this.log('bridge','reused')
       this.warm.delete(id)
       s.cancelExpiry()
       s.write(Buffer.concat([Buffer.from([2]),proof(this.secret,s,2)]))
@@ -233,7 +253,7 @@ class Internet {
           :await openGateway()
         if(client.destroyed)remote.destroy()
         else pipe(client,remote)
-      }catch{client.destroy()}
+      }catch(err){this.log('bridge',reason(err));client.destroy()}
     })
     listener.listen(0,'127.0.0.1')
     await once(listener,'listening')

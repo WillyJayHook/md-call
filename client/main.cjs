@@ -42,6 +42,7 @@ app.whenReady().then(()=>{
   })
   ipcMain.handle('finish',finish)
   require('./local.cjs')(win)
+  require('./diagnostics.cjs').setup(require('electron'),win)
   ipcMain.handle('lastRecording',()=>last?{name:path.basename(last.path),size:last.size,id:last.id}:null)
   ipcMain.handle('recordingPart',async(_,id,start,end)=>{
     if(!last||last.id!==id||![start,end].every(Number.isSafeInteger)||start<0||end>last.size||end<=start||end-start>1048576)

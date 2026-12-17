@@ -266,3 +266,14 @@ textarea{font:inherit;resize:none;outline-offset:1px}
 #nodeBar{display:flex;align-items:center;justify-content:center;gap:12px;background:#d9efe9;color:#15554d;font-size:13px;padding:4px 12px}
 #nodeBar[hidden]{display:none}
 #nodeBar button{background:transparent;color:inherit;text-decoration:underline;padding:4px;font-size:13px}
+
+#error[hidden]+#diagnosticError{display:none}
+button.reportLink{background:transparent;color:var(--green);font-size:14px;text-decoration:underline;text-underline-offset:3px;padding:6px 0;margin:6px 0 10px;height:auto}
+#diagnosticDialog{width:min(490px,94vw);max-height:92vh;overflow:auto}
+#diagnosticDialog details{margin:18px 0}
+#diagnosticDialog summary{cursor:pointer;color:var(--green);font-weight:600}
+#diagnosticPreview{max-height:26vh;overflow:auto;background:#e6efec;border-radius:12px;padding:12px;font:12px/1.45 monospace;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+#diagnosticDialog .row{gap:8px;flex-wrap:wrap}
+#diagnosticDialog button:not(.icon){font-size:14px;padding:10px 12px}
+#diagnosticSave{width:100%}
+#diagnosticStatus{min-height:20px;margin-top:12px}

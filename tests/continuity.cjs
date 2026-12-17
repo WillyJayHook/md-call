@@ -166,7 +166,14 @@ async function main(){
  console.log('initial media')
  if(process.env.MD_TEST_JOIN_RETRY==='1'){
    assert(dropped)
-   console.log('PASS automatic join after lost route')
+   const {forWindow}=require('../client/diagnostics.cjs')
+   const guestEvents=forWindow(b.webContents).snapshot()
+   const hostEvents=forWindow(a.webContents).snapshot()
+   assert(guestEvents.some(e=>e.stage==='bridge'&&e.state==='reused'))
+   assert(guestEvents.some(e=>e.stage==='tls'&&e.state==='ok'))
+   assert(hostEvents.some(e=>e.stage==='hostGateway'))
+   assert(!JSON.stringify([guestEvents,hostEvents]).includes(link))
+   console.log('PASS automatic join after lost route and host/guest diagnostics')
  }
  if(community){
    await verifyForwarding(b)
@@ -182,7 +189,10 @@ async function main(){
    await media(b)
    await chat(b,[a],'after switching volunteers')
    assert.equal(await copy(b),link)
-   console.log('PASS volunteer failover')
+   const {forWindow}=require('../client/diagnostics.cjs')
+   assert(forWindow(a.webContents).snapshot().some(e=>e.stage==='nodeRegistration'&&e.state==='ok'))
+   assert(forWindow(b.webContents).snapshot().some(e=>e.stage==='volunteerLookup'&&e.state==='ok'))
+   console.log('PASS volunteer failover and diagnostics')
    await click(a,'rec')
    await until(a,'!document.getElementById("rec").disabled')
    for(const w of [b,a]){

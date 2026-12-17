@@ -1,3 +1,4 @@
+const {forWindow,reason}=require('./diagnostics.cjs')
 const path=require('node:path')
 const {announce,discover}=require('./discovery.cjs')
 const api=process.env.MD_API
@@ -71,6 +72,9 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     return volunteers.get(sender)?.status()||null
   })
   ipcMain.handle('network',({sender},key,enabled,guest=false,useCommunity=false)=>{
+    const {log}=forWindow(sender)
+    log('internet',enabled&&online?'enabled':'disabled')
+    log('community',enabled&&online&&useCommunity?'enabled':'disabled')
     if(enabled&&networks.get(sender)?.secret===key)return
     closeNetwork(sender)
     if(!online||!enabled)return
@@ -78,7 +82,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     const opts=networkOptions()
     const start=()=>{
       const {Internet}=require('./internet.cjs')
-      return new Internet(key,opts)
+      return new Internet(key,opts,forWindow(sender).log)
     }
     const network=guest?deferredInternet(key,start):start()
     network.useCommunity=!!useCommunity
@@ -149,8 +153,10 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     const {checkHost}=await import('./host.mjs')
     const direct=forced?null:await checkHost(route,room)
     const network=networks.get(sender)
+    forWindow(sender).log('probe',direct||'unavailable')
     if(direct||!network)return direct
     const state=await network.check(route)
+    forWindow(sender).log('check',state||'unavailable')
     if(state)network.recent={route,until:Date.now()+15000}
     return state
   })
@@ -184,7 +190,10 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
   })
   ipcMain.handle('published',({sender})=>sessions.get(sender)?.published?.()??null)
   ipcMain.handle('discover',async({sender},ip,key,room,participantsOnly=false)=>{
+    const {log}=forWindow(sender)
+    const begin=Date.now()
     const local=forced?null:await discover(ip,key)
+    log('lan',local?'ok':'unavailable',Date.now()-begin)
     if(local)return local
     const network=networks.get(sender)
     const found=await network?.discover()
@@ -192,7 +201,8 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     if(found)networks.get(sender).recent={route:found,until:Date.now()+15000}
     if(found)return found
     if(network){
-      const relay=await network.discover(true)||(network.useCommunity&&await network.communityRoute())
+      const participant=await network.discover(true)
+      const relay=participant||(network.useCommunity&&await network.communityRoute())
       if(relay){
         network.recent={...relay,until:Date.now()+30000}
         return relay.route
@@ -250,6 +260,16 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
   ipcMain.handle('join',async({sender},room,name,route,ip,stage=false,mode='auto')=>{
     if(updating())throw Error('Идёт установка обновления')
     const {joinHost}=await import('./host.mjs')
+    const {log}=forWindow(sender)
+    const enter=async (bridge,credential,kind)=>{
+      const begin=Date.now()
+      log('transport',kind)
+      try{
+        const result=await joinHost(route,room,name,bridge,credential)
+        log('tls','ok',Date.now()-begin)
+        return result
+      }catch(error){log('tls',reason(error),Date.now()-begin);throw error}
+    }
     const previous=sessions.get(sender)
     const network=networks.get(sender)
     let session,owner=false,tunnel=false
@@ -272,14 +292,14 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
         credentials.set(sender,{room,route,resume})
         const viaDHT=network?.recent?.route===route&&network.recent.until>Date.now()
         if(!forced&&!viaDHT&&mode==='auto'){
-          try{session=await joinHost(route,room,name,null,resume)}
+          try{session=await enter(null,resume,'lan')}
           catch(e){if(!network)throw e}
         }
         if(!session&&network){
           const through=async peer=>{
             const bridge=await network.bridge(route,peer)
             try{
-              session=await joinHost(route,room,name,bridge,resume)
+              session=await enter(bridge,resume,peer?.community?'community':peer?'participant':'direct')
               session.community=!!peer?.community
               session.relayed=!!peer
               tunnel=true

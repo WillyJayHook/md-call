@@ -37,6 +37,7 @@
    <div class="field" data-icon="link"><input id="link" type="password" placeholder="Вставьте ссылку или ID" autocomplete="off"><button id="paste" class="icon" title="Вставить из буфера обмена" aria-label="Вставить из буфера обмена" data-icon="paste"></button></div>
    <button id="join">Присоединиться<span data-icon="arrow"></span></button>
    <div id="error" role="alert" hidden></div>
+   <button id="diagnosticError" class="reportLink">Диагностика подключения</button>
   </section>
  </div>
  <div id="foot"><span data-icon="shield">Сквозное шифрование</span><span id="ipHint" hidden>Сервисы поиска видят ваш IP-адрес</span><button id="mode" data-icon="globe"><span></span><i data-icon="chevron"></i></button></div>
@@ -114,6 +115,7 @@
 <dialog id="updating"><h2>Устанавливаем обновление…</h2><p>Дождитесь перезапуска приложения.</p><progress></progress></dialog>
 <dialog id="settings">
  <div class="row"><h2>Подключение</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <button id="diagnosticSettings" class="reportLink">Диагностика подключения</button>
  <label for="address">Хост встречи</label><select id="address"></select>
  <label class="opt" id="internetOption"><input type="checkbox" id="internet"><span>Поиск через интернет<small>Узлы HyperDHT и STUN видят ваш IP-адрес. Отключите для локальной сети.</small></span></label>
  <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу стать хостом и передавать трафик встречи<small id="hostHint">Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
@@ -126,6 +128,15 @@
  <div class="row"><small id="updateState" role="status"></small><button id="updateAction" type="button">Проверить</button></div></div>
  <button class="primary close">Готово</button>
 </dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle">
+ <div class="row"><h2 id="diagnosticTitle">Диагностика подключения</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <p>После неудачного звонка сохраните отчёт на обоих компьютерах до закрытия приложения. Журнал хранит в памяти до 500 последних событий.</p>
+ <small>В файле будут версия приложения, система, время UTC и этапы соединения. Имена, IP-адреса, ссылки, ключи и переписка не записываются. Отчёт никуда не отправляется автоматически.</small>
+ <details><summary>Посмотреть журнал</summary><pre id="diagnosticPreview" tabindex="0"></pre></details>
+ <div class="row"><button id="diagnosticRefresh">Обновить</button><button id="diagnosticClear">Очистить журнал</button></div>
+ <button class="primary" id="diagnosticSave">Сохранить отчёт JSON</button>
+ <small id="diagnosticStatus" role="status"></small>
+</dialog>
 <dialog id="deviceDialog">
  <div class="row"><h2>Устройства</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <label for="audioInput">Микрофон</label><select id="audioInput"></select>
@@ -136,6 +147,7 @@
 <dialog id="secure">
  <div class="row"><h2>Сквозное шифрование</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <p>Сравните этот код с участниками через другой канал связи. Он должен совпадать у всех.</p><div id="code"></div>
+ <button id="diagnosticCall" class="reportLink">Диагностика подключения</button>
  <p id="insideId" hidden></p><p>Ссылка и ID содержат ключ встречи. Передавайте её только приглашённым участникам.</p>
 </dialog>
 <dialog id="picker">

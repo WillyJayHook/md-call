@@ -1,3 +1,4 @@
+import {diagnostics,trace,traceMedia} from './diagnostics.js'
 import {nextPath,tcpCandidate} from './transport.mjs'
 import {updateUI} from './update-ui.js'
 import {profile,calendar} from './planner.js'
@@ -30,6 +31,7 @@ function button(id,action){
   }
 }
 setup(button)
+diagnostics()
 profile()
 const conversation=chat(notice,refresh)
 const recordingReady=speech()
@@ -214,6 +216,8 @@ async function checkNetwork(force=false){
   try{
     const state=await desktop.options()
     if(!force&&state.signature===signature)return
+    trace('network','changed')
+    trace('online',navigator.onLine?'enabled':'disabled')
     signature=state.signature
     const selected=$('address').value
     $('address').replaceChildren()
@@ -389,6 +393,12 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
   joining=true
   const previous=room,oldWorker=worker
   const ip=$('address').value
+  trace(previous?'restore':create?'host':'guest','start')
+  trace('online',navigator.onLine?'enabled':'disabled')
+  trace('standby',$('eligible').checked?'enabled':'disabled')
+  const adapters=Array.from($('address').options).filter(o=>o.value&&o.value!=='backup').length
+  trace('adapters',adapters>1?'several':adapters?'one':'none')
+  let phase='network'
   const startHost=create&&ip!=='backup'
   let target=destination??(startHost?'host':byId?'find':info.route)
   const canRefresh=!retried&&mode==='auto'&&!previous&&!create&&target!=='backup'&&$('internet').checked
@@ -399,6 +409,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
   try{
     const lookup=await discoveryKey(info)
     if(!previous)await desktop.network(lookup,$('internet').checked&&target!=='backup',!create&&!$('eligible').checked,useCommunity())
+    phase='dht'
     failure='Ошибка поиска встречи. Проверьте сеть и повторите вход.'
     if(!previous&&!create&&target!=='backup')$('status').textContent='Ищем хост встречи…'
     if(mode==='auto'&&!previous&&!create&&target!=='backup'&&(retried||byId||await desktop.probe(target,info.room)!=='active')){
@@ -418,9 +429,12 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     refreshRoute=canRefresh&&target!=='backup'
     failure='Хост ответил при поиске, но защищённый канал для входа открыть не удалось. Проверьте подключение обоих участников и попробуйте другую локацию VPN.'
     const fallback=$('internet').checked&&!create&&target!=='backup'
+    phase='join'
     const {token,ws,route,owner,tunnel,iceServers,mediaPort,relayed,community}=await desktop.join(info.room,name,target,ip,!!previous,mode)
     refreshRoute=false
     retry=null
+    trace('join',owner?'host':route==='backup'?'backup':community?'community':relayed?'participant':tunnel?'direct':'lan')
+    phase='encryption'
     const local=route!=='backup'
     const status=(local?(owner?'Вы хост':community?'Через сеть клиентов':relayed?'Через участника':tunnel?'Хост участника · HyperDHT':'Хост участника'):'Резерв')+' · E2EE'
     failure='Не удалось включить сквозное шифрование. Проверьте версии приложения.'
@@ -433,9 +447,13 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     r=new Room(options)
     await keyProvider.setKey(info.key)
     await r.setE2EEEnabled(true)
+    phase='livekit'
+    trace('livekit','start')
     failure='Хост ответил, но нет связи с LiveKit. Попробуйте повторить вход из другой сети.'
     if(fallback&&!owner)retry=nextPath(mode,relayed,useCommunity(),tunnel,community)
     r.once(E.SignalConnected,()=>{
+      trace('signal','ok')
+      phase='media'
       if(mediaPort){
         tcpTimer=setTimeout(()=>tcpCandidate(r,mediaPort),relayed?0:3500)
       }
@@ -446,9 +464,13 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     await r.connect(ws,token,local?{rtcConfig,maxRetries:0,peerConnectionTimeout:18000,websocketTimeout:tunnel?14000:5000}:{})
     clearTimeout(tcpTimer)
     retry=null
+    trace('media','ok')
+    phase='encryption'
     failure='Не удалось подтвердить сквозное шифрование.'
     for(let i=0;i<50&&!r.isE2EEEnabled;i++)await pause(50)
     if(!r.isE2EEEnabled)throw Error('Нет E2EE')
+    trace('encryption','ok')
+    phase='room'
     failure='Соединение прервалось при входе во встречу. Попробуйте ещё раз.'
     if(stopRecording)await r.localParticipant.setAttributes({recording:'1'})
     const failed=await republish(r)
@@ -458,6 +480,8 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     if(previous&&room!==previous)throw Error('Встреча завершена')
     await desktop.commit(ip,lookup,$('eligible').checked)
     team?.close();team=null
+    trace('room','connected')
+    setTimeout(()=>{if(room===r)traceMedia(r)},2000)
     room=r;worker=w;currentRoute=route;viaCommunity=!!community
     if(!previous)invite=create||byId?routedInvite(value,route):value.trim()
     privateId=id
@@ -474,6 +498,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     r.on(E.ActiveSpeakersChanged,()=>{if(room===r)speaking()})
     let checking=false
     const reconnecting=async()=>{
+      trace('room','reconnecting')
       if(room!==r||moving||checking)return
       $('status').textContent='Восстанавливаем соединение…'
       if(community){
@@ -498,7 +523,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     }
     r.on(E.Reconnecting,reconnecting)
     r.on(E.SignalReconnecting,reconnecting)
-    r.on(E.Reconnected,()=>{if(room===r){$('status').textContent=status;refresh()}})
+    r.on(E.Reconnected,()=>{if(room===r){trace('room','reconnected');traceMedia(r);$('status').textContent=status;refresh()}})
     r.on(E.EncryptionError,()=>{if(room===r)notice('Ошибка шифрования. Сверьте код встречи.')})
     if(local&&!owner)r.on(E.ParticipantAttributesChanged,(changed,p)=>{
       if(room===r&&p.identity==='host'&&changed.migration==='backup'){
@@ -508,6 +533,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     })
     r.on(E.Disconnected,()=>{
       if(room!==r||moving)return
+      trace('room','lost')
       if(local&&team)recover()
       else leave('Соединение завершено')
     })
@@ -533,6 +559,8 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     await disconnect(previous,oldWorker)
     if(failed.length)notice('Не удалось восстановить: '+failed.join(', '))
   }catch(e){
+    trace(phase,'failed')
+    if(r)traceMedia(r)
     if(room===r&&r)throw e
     clearTimeout(tcpTimer)
     await disconnect(r,w)
@@ -542,6 +570,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
       $('status').textContent='Локальный клиент'
     }
     if(refreshRoute){
+      trace('retry','fresh')
       // release() closed the old guest socket. Rediscover with a fresh NAT
       // mapping once, retaining the original invitation and identity.
       notice('Связь с хостом прервалась. Повторяем поиск…')
@@ -550,6 +579,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
       return await connect(value,false,null,byId,'auto',true)
     }
     if(retry){
+      trace('retry',retry)
       joining=false
       notice(retry==='direct'?'Пробуем интернет напрямую…':retry==='peer'?'Ищем путь через участника…':'Ищем свободный узел сети…')
       return await connect(value,false,target,byId,retry)
@@ -565,6 +595,7 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
   }finally{joining=false;$('join').disabled=false;$('create').disabled=!ip}
 }
 async function leave(reason){
+  trace('room','left')
   changedAt=0
   team?.close();team=null
   const r=room;room=null;invite=null;currentRoute=null;privateId=null
@@ -591,6 +622,7 @@ async function enter(create,event){
   busy(true)
   try{
     const value=$('link').value.trim()
+    if(!create)trace('link',value.startsWith('mdcall://')?'link':'id')
     if(event)await connect((await resolveId(event.id)).link,create,null,!create)
     else if(create)await connect((await newMeeting()).link,true)
     else if(value.startsWith('mdcall://'))await connect(value)
