@@ -13,6 +13,8 @@ function deferredInternet(secret,create){
     serve(...args){return active().serve(...args)},
     check(...args){return active().check(...args)},
     discover(...args){return active().discover(...args)},
+    registerRoom(...args){return active().registerRoom(...args)},
+    communityRoute(...args){return active().communityRoute(...args)},
     bridge(...args){return active().bridge(...args)},
     close(){
       if(closed)return

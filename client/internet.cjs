@@ -180,6 +180,14 @@ class Internet {
     try{return await timeout(result,helper?9500:14500)}catch{return null}
     finally{stopped=true;clearTimeout(timer);wake?.();query?.destroy()}
   }
+  registerRoom(session,port,localKey){
+    return require('./community.cjs').register(this.dht,this.secret,session,port,localKey)
+  }
+  async communityRoute(expected){
+    if(this.closed)return null
+    const result=await require('./community.cjs').find(this.dht,this.secret,this.sockets,expected)
+    return validRoute(result?.route)?result:null
+  }
   async bridge(route,peer){
     if(!validRoute(route))throw Error('Неверный маршрут')
     const {publicKey}=peer||identity(this.secret,route)
@@ -188,9 +196,11 @@ class Internet {
     const listener=net.createServer(async client=>{
       track(sockets,client)
       try{
-        const peer=await this.open(publicKey,2,hints)
-        if(client.destroyed)peer.destroy()
-        else pipe(client,peer)
+        const remote=peer?.community
+          ?await require('./community.cjs').request(this.dht,this.secret,peer,this.sockets,route)
+          :await this.open(publicKey,2,hints)
+        if(client.destroyed)remote.destroy()
+        else pipe(client,remote)
       }catch{client.destroy()}
     })
     listener.listen(0,'127.0.0.1')

@@ -43,22 +43,45 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     sender.off('did-start-navigation',net.cleanup)
     net.close()
   }
-  ipcMain.handle('network',({sender},key,enabled,guest=false)=>{
-    if(enabled&&networks.get(sender)?.secret===key)return
-    closeNetwork(sender)
-    if(!online||!enabled)return
-    const {deferredInternet}=require('./deferred.cjs')
+  function networkOptions(){
     const opts={}
     if(forced){
       opts.host='127.0.0.1'
       opts.firewalled=false
       opts.bootstrap=JSON.parse(process.env.MD_TEST_BOOTSTRAP)
     }else if(process.env.MD_DHT_BOOTSTRAP)opts.bootstrap=process.env.MD_DHT_BOOTSTRAP.split(',')
+    return opts
+  }
+  const volunteers=new Map()
+  function stopVolunteer(sender){
+    const node=volunteers.get(sender)
+    if(!node)return
+    volunteers.delete(sender)
+    for(const event of ['destroyed','render-process-gone','did-start-navigation'])sender.off(event,node.cleanup)
+    node.close()
+  }
+  ipcMain.handle('volunteer',({sender},enabled)=>{
+    if(enabled===false)stopVolunteer(sender)
+    if(enabled===true&&online&&!volunteers.has(sender)){
+      const node=require('./community.cjs').volunteer(networkOptions())
+      volunteers.set(sender,node)
+      node.cleanup=()=>stopVolunteer(sender)
+      for(const event of ['destroyed','render-process-gone','did-start-navigation'])sender.once(event,node.cleanup)
+    }
+    return volunteers.get(sender)?.status()||null
+  })
+  ipcMain.handle('network',({sender},key,enabled,guest=false,useCommunity=false)=>{
+    if(enabled&&networks.get(sender)?.secret===key)return
+    closeNetwork(sender)
+    if(!online||!enabled)return
+    const {deferredInternet}=require('./deferred.cjs')
+    const opts=networkOptions()
     const start=()=>{
       const {Internet}=require('./internet.cjs')
       return new Internet(key,opts)
     }
     const network=guest?deferredInternet(key,start):start()
+    network.useCommunity=!!useCommunity
     networks.set(sender,network)
     network.cleanup=()=>closeNetwork(sender)
     sender.once('destroyed',network.cleanup)
@@ -74,8 +97,12 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
       try{service=network.serve(session,'127.0.0.1',session.internalPort)}
       catch(e){session.close();throw e}
       const stop=session.close
-      session.close=()=>{service.close();stop()}
-      session.activate=()=>service.activate()
+      let registration
+      session.close=()=>{registration?.close();service.close();stop()}
+      session.activate=()=>{
+        if(network.useCommunity)registration??=network.registerRoom(session,session.internalPort,volunteers.get(sender)?.publicKey)
+        return service.activate()
+      }
       session.published=()=>service.published
     }
     return session
@@ -88,6 +115,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     dispose(prev)
   }
   app.on('before-quit',()=>{
+    for(const sender of volunteers.keys())stopVolunteer(sender)
     for(const sender of sessions.keys())release(sender)
     for(const sender of networks.keys())closeNetwork(sender)
   })
@@ -164,7 +192,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     if(found)networks.get(sender).recent={route:found,until:Date.now()+15000}
     if(found)return found
     if(network){
-      const relay=await network.discover(true)
+      const relay=await network.discover(true)||(network.useCommunity&&await network.communityRoute())
       if(relay){
         network.recent={...relay,until:Date.now()+30000}
         return relay.route
@@ -243,7 +271,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
           require('node:crypto').randomBytes(32).toString('hex')
         credentials.set(sender,{room,route,resume})
         const viaDHT=network?.recent?.route===route&&network.recent.until>Date.now()
-        if(!forced&&!viaDHT&&mode!=='peer'&&mode!=='direct'){
+        if(!forced&&!viaDHT&&mode==='auto'){
           try{session=await joinHost(route,room,name,null,resume)}
           catch(e){if(!network)throw e}
         }
@@ -252,19 +280,22 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
             const bridge=await network.bridge(route,peer)
             try{
               session=await joinHost(route,room,name,bridge,resume)
+              session.community=!!peer?.community
               session.relayed=!!peer
               tunnel=true
             }catch(e){bridge.close();throw e}
           }
           const hint=viaDHT&&network.recent.peer
-          if(!hint&&mode!=='peer'){
+          if(!hint&&(mode==='auto'||mode==='direct')){
             try{await through()}catch{ /* Try a meeting participant next. */ }
           }
-          if(!session){
+          if(!session&&!hint?.community&&mode!=='community'){
             const peer=hint||(await network.discover(true,route))?.peer
-            if(!peer)throw Error('Нет доступного посредника')
-            await through(peer)
-            network.recent={route,peer,until:Date.now()+30000}
+            if(peer)try{await through(peer)}catch{ /* Try a volunteer next. */ }
+          }
+          if(!session&&network.useCommunity){
+            const peer=hint?.community?hint:(await network.communityRoute(route))?.peer
+            if(peer)await through(peer)
           }
         }
         if(!session)throw Error('Маршрут недоступен')
@@ -279,7 +310,7 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
       release(sender)
       attach(sender,session)
     }
-    return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,relayed:!!session.relayed,mediaPort:session.mediaPort,
+    return {ws:session.ws,token:session.token,route:session.route,owner,tunnel,community:!!session.community,relayed:!!session.relayed,mediaPort:session.mediaPort,
       iceServers:network&&session.route!=='backup'?[{urls:stun.map(addr=>'stun:'+addr)}]:[]}
   })
   return ()=>sessions.size>0

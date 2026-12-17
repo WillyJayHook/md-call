@@ -9,6 +9,7 @@
  <div class="live actions"><button id="meetingId" hidden data-icon="key" title="Скопировать приватный ID встречи">ID</button>
  <button id="chatOpen" data-icon="chat" aria-label="Чат" aria-controls="chat" aria-expanded="false" title="Чат встречи"><span id="unread" hidden></span></button><button id="people" aria-expanded="false" aria-controls="panel" data-icon="users"><span id="count"></span></button><button id="copy" data-icon="invite">Пригласить</button></div>
 </header>
+<div id="nodeBar" hidden><span id="nodeText"></span><button id="stopNode">Остановить</button></div>
 <main id="lobby">
  <div id="updateBanner" hidden role="status"><span id="updateText"></span><progress id="updateMeter" max="100" hidden></progress><button id="restartUpdate" class="primary" hidden></button></div>
  <div class="welcome">
@@ -116,13 +117,11 @@
  <label for="address">Хост встречи</label><select id="address"></select>
  <label class="opt" id="internetOption"><input type="checkbox" id="internet"><span>Поиск через интернет<small>Узлы HyperDHT и STUN видят ваш IP-адрес. Отключите для локальной сети.</small></span></label>
  <label class="opt"><input type="checkbox" id="eligible" checked><span>Могу стать хостом и передавать трафик встречи<small id="hostHint">Ваш компьютер сможет продолжить встречу, если текущий хост отключится.</small></span></label>
- <details id="turnSettings"><summary>Резервный TURN · TLS 443</summary>
- <small>Только если прямое соединение и помощь участника недоступны. Оставьте поля пустыми, если провайдера нет. Данные действуют до закрытия приложения.</small>
- <label for="turnHost">Домен провайдера</label><input id="turnHost" placeholder="turn.example.org" maxlength="253" autocomplete="off">
- <label for="turnUser">Логин TURN</label><input id="turnUser" maxlength="512" autocomplete="off">
- <label for="turnPassword">Пароль TURN</label><input type="password" id="turnPassword" maxlength="1024" autocomplete="off">
- <small id="turnState" role="status">Не настроен</small>
- </details>
+ <section id="communitySettings">
+ <label class="opt"><input type="checkbox" id="community" checked><span>Сеть клиентов<small>Если прямое подключение не удастся, искать путь через другие клиенты. Узлы могут видеть ваш IP и объём трафика.</small></span></label>
+ <label class="opt"><input type="checkbox" id="volunteer"><span>Помогать другим встречам<small>До закрытия приложения передавать чужой зашифрованный трафик. До 16 Мбит/с в среднем. Расходует интернет и заряд. Ваш IP виден другим клиентам.</small></span></label>
+ <small id="nodeState" role="status">Помощь другим встречам выключена</small>
+ </section>
  <div class="updates"><label class="opt"><input type="checkbox" id="autoUpdates"><span>Обновления при запуске<small>Проверять GitHub и загружать новые версии. Перезапуск по вашему выбору.</small></span></label>
  <div class="row"><small id="updateState" role="status"></small><button id="updateAction" type="button">Проверить</button></div></div>
  <button class="primary close">Готово</button>

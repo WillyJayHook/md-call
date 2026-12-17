@@ -28,43 +28,7 @@ async function copy(w){
 async function setup(w,name){
  windows.push(w)
  await until(w,'!!document.querySelector("#create")?.onclick&&!document.querySelector("#create").disabled')
- if(name==='TurnGuest')await run(w,`
-   // Deny every direct candidate and intercept the TURN configuration
-   // before Chromium can contact a real provider.
-   for(const [id,value] of [['turnHost','relay.example.org'],['turnUser','example'],['turnPassword','test']]){
-     const field=document.getElementById(id)
-     field.value=value
-     field.dispatchEvent(new Event('input'))
-   }
-   window.paths=[]
-   window.RTCPeerConnection=class extends window.RTCPeerConnection {
-     constructor(cfg,...args){
-       const turn=cfg?.iceServers?.find(s=>String(s.urls).includes('turns:'))
-       if(turn){
-         paths.push([cfg.iceTransportPolicy,turn.urls,turn.username,turn.credential])
-         throw Error('Simulated unavailable TURN')
-       }
-       paths.push('direct')
-       super({...cfg,iceServers:[],iceTransportPolicy:'relay'},...args)
-       this.addEventListener('icecandidate',e=>{if(e.candidate)e.stopImmediatePropagation()},true)
-     }
-     setConfiguration(cfg){
-       const turn=cfg?.iceServers?.find(s=>String(s.urls).includes('turns:'))
-       if(turn){
-         paths.push([cfg.iceTransportPolicy,turn.urls,turn.username,turn.credential])
-         throw Error('Simulated unavailable TURN')
-       }
-       return super.setConfiguration({...cfg,iceServers:[],iceTransportPolicy:'relay'})
-     }
-     set onicecandidate(fn){}
-     clean(s){return {type:s.type,sdp:s.sdp.replace(/^a=candidate:.*[\\r\\n]*/gm,'')}}
-     async createOffer(opts){return this.clean(await super.createOffer(opts))}
-     async createAnswer(opts){return this.clean(await super.createAnswer(opts))}
-     setRemoteDescription(s){return super.setRemoteDescription(s.sdp?
-       {type:s.type,sdp:s.sdp.replace(/^a=candidate:.*[\\r\\n]*/gm,'')}:s)}
-     addIceCandidate(){return Promise.resolve()}
-   };true`)
- else if(name==='RelayGuest')await run(w,`
+ if(name==='RelayGuest'||name==='NetworkGuest')await run(w,`
    window.pcs=[]
    window.RTCPeerConnection=class extends window.RTCPeerConnection {
      constructor(...args){
@@ -124,7 +88,7 @@ async function join(name,link,input=link){
  await click(w,'join')
  await until(w,'!document.getElementById("call").hidden')
  assert.equal(await copy(w),link)
- if(process.env.MD_TEST_INTERNET==='1')assert.match(await run(w,'document.getElementById("status").textContent'),name==='RelayGuest'?/Через участника/:/HyperDHT/)
+ if(process.env.MD_TEST_INTERNET==='1')assert.match(await run(w,'document.getElementById("status").textContent'),name==='NetworkGuest'?/Через сеть клиентов/:name==='RelayGuest'?/Через участника/:/HyperDHT/)
  return w
 }
 async function chat(from,to,message){
@@ -150,38 +114,32 @@ async function main(){
  ipcMain.handle('screens',()=>[1,2].map(n=>({id:'s'+n,name:'Test '+n,image:''})))
  ipcMain.handle('select',()=>true)
  const a=BrowserWindow.getAllWindows()[0]
+ const community=process.env.MD_TEST_COMMUNITY==='1'
+ let node,secondNode
+ if(community){
+   node=new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false,preload:path.resolve('client/preload.cjs'),sandbox:true}})
+   await node.loadFile(path.resolve('client/index.html'))
+   await setup(node,'Volunteer')
+   assert.equal(await run(node,'desktop.volunteer()'),null)
+   await click(node,'volunteer')
+   await until(node,'desktop.volunteer().then(s=>s?.online)')
+   secondNode=new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false,preload:path.resolve('client/preload.cjs'),sandbox:true}})
+   await secondNode.loadFile(path.resolve('client/index.html'))
+   await setup(secondNode,'Second volunteer')
+   await click(secondNode,'volunteer')
+   await until(secondNode,'desktop.volunteer().then(s=>s?.online)')
+   await delay(500)
+ }
  await setup(a,'A')
  await click(a,'create')
  await until(a,'!document.getElementById("call").hidden')
  assert(await run(a,'document.getElementById("send").disabled && document.getElementById("attach").disabled'))
  const link=await copy(a)
- if(process.env.MD_TEST_TURN==='1'){
-   await click(a,'mic')
-   await click(a,'cam')
-   const w=new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false,preload:path.resolve('client/preload.cjs'),sandbox:true}})
-   await w.loadFile(path.resolve('client/index.html'))
-   await setup(w,'TurnGuest')
-   const proto=require('../client/internet.cjs').Internet.prototype
-   const discover=proto.discover
-   let relayChecks=0
-   proto.discover=function(helper,...args){
-     if(helper)relayChecks++
-     return discover.call(this,helper,...args)
-   }
-   await run(w,'document.getElementById("link").value='+JSON.stringify(link))
-   await click(w,'join')
-   await wait(()=>run(w,'document.getElementById("error").textContent.includes("TURN")'),'TURN fallback',90000)
-   const paths=await run(w,'window.paths')
-   assert.equal(paths[0],'direct')
-   assert(relayChecks>0)
-   assert.deepEqual(paths.find(Array.isArray),['relay','turns:relay.example.org:443?transport=tcp','example','test'])
-   assert(!await run(w,'document.getElementById("lobby").hidden'))
-   console.log('PASS direct, participant lookup, TURN configuration, unavailable provider')
-   await click(a,'leave')
-   await until(a,'document.getElementById("call").hidden')
-   return
+ if(community){
+   for(const w of [node,secondNode])await until(w,'desktop.volunteer().then(s=>s.hosts===1)')
+   require('../client/internet.cjs').Internet.prototype.inspect=async()=>{throw Error('Direct route unavailable')}
  }
- const b=await join('B',link,process.env.MD_TEST_INTERNET==='1'?await run(a,'document.getElementById("insideId").textContent.slice(5)'):link)
+ const b=await join(community?'NetworkGuest':'B',link,process.env.MD_TEST_INTERNET==='1'?await run(a,'document.getElementById("insideId").textContent.slice(5)'):link)
  await click(a,'mic')
  await click(a,'cam')
  for(let i=0;i<2;i++){
@@ -194,6 +152,32 @@ async function main(){
  await media(b)
  await chat(a,[b],'before transfer')
  console.log('initial media')
+ if(community){
+   await verifyForwarding(b)
+   await chat(b,[a],'via volunteer')
+   assert.equal(await run(a,'document.getElementById("count").textContent'),'2')
+   assert(await run(node,'document.getElementById("call").hidden'))
+   if(!await run(node,'desktop.volunteer().then(s=>s.total>0&&s.channels>=2)'))[node,secondNode]=[secondNode,node]
+   assert(await run(node,'desktop.volunteer().then(s=>s.total>0&&s.channels>=2)'))
+   await click(node,'stopNode')
+   await until(node,'desktop.volunteer().then(s=>s===null)')
+   await until(secondNode,'desktop.volunteer().then(s=>s.total>0&&s.channels>=2)')
+   await until(b,'document.querySelector("#status").textContent.includes("Через сеть клиентов")')
+   await media(b)
+   await chat(b,[a],'after switching volunteers')
+   assert.equal(await copy(b),link)
+   console.log('PASS volunteer failover')
+   await click(a,'rec')
+   await until(a,'!document.getElementById("rec").disabled')
+   for(const w of [b,a]){
+     await click(w,'leave')
+     await until(w,'document.getElementById("call").hidden')
+   }
+   await click(secondNode,'stopNode')
+   await until(secondNode,'desktop.volunteer().then(s=>s===null)')
+   console.log('PASS external volunteer, 2 participants, media, chat, stop')
+   return
+ }
  if(process.env.MD_TEST_SWITCH==='1'){
    // Remove the guest's sockets and issue the browser's network events.
    // The existing host must remain active even if the guest was a successor.
@@ -228,16 +212,7 @@ async function main(){
    const c=await join('RelayGuest',link)
    proto.inspect=inspect
    await media(c)
-   const transports=await run(c,`Promise.all(pcs.map(async pc=>{
-     const stats=await pc.getStats()
-     const pair=[...stats.values()].find(s=>s.type==='transport'&&s.selectedCandidatePairId)
-     const selected=stats.get(pair?.selectedCandidatePairId)
-     const remote=stats.get(selected?.remoteCandidateId)
-     const local=stats.get(selected?.localCandidateId)
-     return [local?.protocol,remote?.protocol,remote?.candidateType,remote?.port===pc.forwardPort,remote?.address==='127.0.0.1']
-   }))`)
-   console.log('Selected peer transports',transports)
-   assert(transports.some(([local,remote,,match])=>match&&(local==='tcp'||remote==='tcp')))
+   await verifyForwarding(c)
    await chat(c,[a,b],'via participant')
    console.log('PASS relayed media and chat')
    await click(c,'leave')
@@ -309,3 +284,16 @@ async function fail(e){
 }
 setTimeout(()=>fail('global timeout'),220000).unref()
 app.whenReady().then(main).then(()=>app.quit(),fail)
+
+async function verifyForwarding(c){
+   const transports=await run(c,`Promise.all(pcs.map(async pc=>{
+     const stats=await pc.getStats()
+     const pair=[...stats.values()].find(s=>s.type==='transport'&&s.selectedCandidatePairId)
+     const selected=stats.get(pair?.selectedCandidatePairId)
+     const remote=stats.get(selected?.remoteCandidateId)
+     const local=stats.get(selected?.localCandidateId)
+     return [local?.protocol,remote?.protocol,remote?.candidateType,remote?.port===pc.forwardPort,remote?.address==='127.0.0.1']
+   }))`)
+   console.log('Selected peer transports',transports)
+   assert(transports.some(([local,remote,,match])=>match&&(local==='tcp'||remote==='tcp')))
+}

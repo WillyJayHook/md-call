@@ -261,7 +261,8 @@ textarea{font:inherit;resize:none;outline-offset:1px}
 #updateAction{background:#dff4eb;color:var(--green)}
 #settings{max-height:92vh;overflow:auto}
 
-#turnSettings{padding:14px 0;border-top:1px solid #d5e4df}
-#turnSettings summary{cursor:pointer;color:#16695e;font-weight:600}
-#turnSettings small,#turnSettings label{display:block;margin:10px 0 5px}
-#turnSettings input{width:100%;padding:10px;border:1px solid #c5d9d4;background:white;border-radius:10px}
+#communitySettings{padding:2px 0 12px;border-top:1px solid #d5e4df}
+#nodeState{margin:0 0 0 30px;color:#18695e}
+#nodeBar{display:flex;align-items:center;justify-content:center;gap:12px;background:#d9efe9;color:#15554d;font-size:13px;padding:4px 12px}
+#nodeBar[hidden]{display:none}
+#nodeBar button{background:transparent;color:inherit;text-decoration:underline;padding:4px;font-size:13px}

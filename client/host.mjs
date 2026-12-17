@@ -129,7 +129,7 @@ export async function hostRoom(binary,ip,room,name,port=defaultPort,stun=[]){
       LIVEKIT_CONFIG:JSON.stringify(config)}})
     child.on('error',()=>{failed=true;close()})
     child.on('exit',()=>{failed=true;close()})
-    for(let i=0;i<80;i++){
+    for(let i=0;i<240;i++){
       await delay(100)
       if(failed)break
       const ok=await fetch('http://'+loop+':'+signal+'/',{signal:AbortSignal.timeout(400)}).then(r=>r.ok,()=>false)

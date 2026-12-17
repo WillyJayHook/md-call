@@ -1,19 +1,8 @@
-// Only use an explicitly configured TURN service. Credentials live in the
-// settings window, never in the meeting link, DHT or participant attributes.
-export function turnConfig(host,user,password){
-  host=host.trim().toLowerCase()
-  user=user.trim()
-  if(!host&&!user&&!password)return null
-  if(host.length>253||!host.includes('.')||!host.split('.').every(part=>
-      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))||!user||!password)
-    throw Error('Для TURN укажите домен без протокола и порта, логин и пароль.')
-  return {urls:'turns:'+host+':443?transport=tcp',username:user,credential:password}
-}
-export function nextPath(mode,relayed,configured,tunnel=true){
+export function nextPath(mode,relayed,enabled,tunnel=true,community=false){
+  if(community||mode==='community')return null
   if(mode==='auto'&&!tunnel)return 'direct'
   if((mode==='auto'||mode==='direct')&&!relayed)return 'peer'
-  if(mode!=='turn'&&configured)return 'turn'
-  return null
+  return enabled?'community':null
 }
 // LiveKit 2.x accepts remote ICE candidates before the offer arrives. Route
 // only to the loopback listener tied to this room's pinned TLS connection.

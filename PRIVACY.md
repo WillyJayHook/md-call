@@ -22,7 +22,9 @@ LAN discovery uses multicast. Internet discovery is on by default. When you crea
 
 In internet mode, participants who enable hosting can also forward encrypted traffic for other participants in the same meeting. A forwarding participant can observe connection metadata and uses additional bandwidth. Hosting permission can be turned off in connection settings before joining. The desktop process keeps a random guest credential in memory to resume a connection to the same pinned host. It is not included in the invitation.
 
-No TURN provider is configured by default. If you enter TURN credentials, the app keeps them in the current window until it closes. After other media paths fail, the provider may receive the TURN username and network metadata and relay encrypted traffic. Use temporary TURN credentials, never a provider administration key.
+In version 0.5.0, internet mode enables **Сеть клиентов** by default. Hosts look up volunteers and maintain control connections to up to two clients outside the meeting. Volunteers can observe peer IP addresses, derived identifiers, connection times, sizes and traffic patterns. They can disrupt forwarding. The app does not give them your invitation, room name, display name, chat contents or media keys. The underlying DHT is public. Turn off **Сеть клиентов** before joining to disable this route.
+
+**Помогать другим встречам** is a separate, optional setting, off at startup. When enabled the client announces its availability and forwards encrypted traffic between other clients while the app runs, including while idle. This makes its network address visible and uses bandwidth and power. The status bar shows the active channel count and aggregate forwarded bytes. Stop forwarding using **Остановить** or close the app. No TURN credentials are collected.
 
 A separately configured backup service can receive the room identifier, name and network information. Check its operator's privacy policy before using it. No backup endpoint is bundled in the default installer.
 
