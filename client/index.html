@@ -4,7 +4,7 @@
 <body>
 <header>
  <div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#11685e"/><path d="M8 17v4m4-8v10m4-8v6m4-4v3m4-5v6m4-8v10m4-6v4M12 27q8 6 16 0" stroke="#a9f6d9" stroke-width="2.4" stroke-linecap="round"/></svg>МД Связь</div>
- <div id="top"><button id="calendarOpen" data-icon="calendar">Календарь</button><button id="speechOpen" data-icon="transcript">Расшифровка</button><time id="clock"></time><button id="options" class="icon" title="Настройки подключения" aria-label="Настройки подключения" data-icon="settings"></button></div>
+ <div id="top"><button id="orgOpen" data-icon="users">Организация<span id="orgCount" hidden></span></button><button id="calendarOpen" data-icon="calendar">Календарь</button><button id="speechOpen" data-icon="transcript">Расшифровка</button><time id="clock"></time><button id="options" class="icon" title="Настройки подключения" aria-label="Настройки подключения" data-icon="settings"></button></div>
  <div class="live"><span id="status" role="status">Локальный клиент</span><time id="elapsed"></time></div>
  <div class="live actions"><button id="meetingId" hidden data-icon="key" title="Скопировать приватный ID встречи">ID</button>
  <button id="chatOpen" data-icon="chat" aria-label="Чат" aria-controls="chat" aria-expanded="false" title="Чат встречи"><span id="unread" hidden></span></button><button id="people" aria-expanded="false" aria-controls="panel" data-icon="users"><span id="count"></span></button><button id="copy" data-icon="invite">Пригласить</button></div>
@@ -32,6 +32,7 @@
    <label for="name">Ваше имя</label>
    <div class="field" data-icon="user"><input id="name" maxlength="48" placeholder="Имя и фамилия" autocomplete="off"></div>
    <button class="primary" disabled id="create" data-icon="plus">Создать встречу</button>
+   <button id="personalOpen" data-icon="link">Постоянная ссылка</button>
    <div class="or">или</div>
    <label for="link">Ссылка или ID встречи</label>
    <div class="field" data-icon="link"><input id="link" type="password" placeholder="Вставьте ссылку или ID" autocomplete="off"><button id="paste" class="icon" title="Вставить из буфера обмена" aria-label="Вставить из буфера обмена" data-icon="paste"></button></div>
@@ -43,6 +44,7 @@
  <div id="foot"><span data-icon="shield">Сквозное шифрование</span><span id="ipHint" hidden>Сервисы поиска видят ваш IP-адрес</span><button id="mode" data-icon="globe"><span></span><i data-icon="chevron"></i></button></div>
 </main>
 <main hidden id="call">
+ <div id="reactionFeed" aria-live="polite"></div>
  <div id="recorders" role="status"></div>
  <div class="stage">
   <div id="grid"></div>
@@ -70,6 +72,7 @@
   <div class="leftTools"><button id="inSpeech" class="icon" data-icon="transcript" aria-label="Расшифровка" title="Расшифровка записей"></button><button id="security" class="icon" data-icon="shield" title="Проверить шифрование" aria-label="Проверить шифрование"></button></div>
   <div class="tools">
    <button id="mic"></button><button id="cam"></button>
+   <button id="react" data-icon="smile" aria-haspopup="dialog">Реакции</button>
    <button id="share" data-icon="screen">Экран</button><button id="rec"></button>
   </div>
   <button id="leave" data-icon="leave">Выйти</button>
@@ -97,7 +100,7 @@
  <div class="row"><h2 id="eventTitle">Новая встреча</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <label for="subject">Название</label><div class="field"><input id="subject" maxlength="90" placeholder="Планёрка"></div>
  <label for="when">Начало по местному времени</label><div class="field"><input id="when" type="datetime-local"></div>
- <label for="eventCode">Приватный ID</label><div class="field"><input id="eventCode" maxlength="64" autocomplete="off" placeholder="Создать автоматически"></div>
+ <label for="eventCode">Приватный ID или короткая ссылка</label><div class="field"><input id="eventCode" maxlength="64" autocomplete="off" placeholder="Создать автоматически"></div>
  <small>Для своей встречи оставьте поле пустым. Для чужой вставьте полученный ID.</small>
  <small id="eventError" role="alert"></small><button class="primary" id="saveEvent">Сохранить</button>
 </dialog>
@@ -113,6 +116,34 @@
  <div class="row"><button id="copyText" data-icon="paste">Копировать</button><button id="saveText" data-icon="download">Сохранить TXT</button></div>
 </dialog>
 <dialog id="updating"><h2>Устанавливаем обновление…</h2><p>Дождитесь перезапуска приложения.</p><progress></progress></dialog>
+<dialog id="emotes" aria-label="Реакции"><div id="emojiList"></div></dialog>
+<dialog id="personal" aria-labelledby="personalTitle">
+ <div class="row"><h2 id="personalTitle">Постоянная ссылка</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <p>Начинайте здесь каждую встречу по одной ссылке. Гости смогут войти после запуска комнаты. Все, у кого есть ссылка, могут использовать её повторно.</p>
+ <button id="personalCopy" data-icon="copy">Скопировать ссылку</button>
+ <small id="personalHint" role="status"></small>
+ <button id="personalStart" class="primary">Начать встречу</button>
+ <button id="personalRotate" class="reportLink">Заменить ссылку</button>
+</dialog>
+<dialog id="organization" aria-labelledby="orgTitle">
+ <div class="row"><h2 id="orgTitle">Организация</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
+ <section id="orgForm">
+  <p>Создайте общий ID или введите ID коллеги. Все, у кого есть этот ID, увидят ваше имя, пока приложение открыто. Имена выбирают сами участники. При смене имени его увидят и коллеги.</p>
+  <small>Для поиска используется HyperDHT. Сетевые узлы могут видеть ваш IP. ID сохранится на этом компьютере.</small>
+  <label for="orgInput">ID организации</label>
+  <div class="field"><input type="password" id="orgInput" maxlength="64" autocomplete="off" placeholder="org-…"></div>
+  <button id="org-join" class="primary">Присоединиться</button>
+  <button id="org-create">Создать организацию</button>
+ </section>
+ <section id="orgMembers" hidden>
+  <div class="row"><strong id="orgStatus"></strong><button id="org-refresh">Обновить</button></div>
+  <ul id="memberList"></ul>
+  <small>Статус может обновляться до полутора минут. Участники с одинаковым именем отображаются отдельно.</small>
+  <button id="orgCopy" data-icon="copy">Скопировать ID организации</button>
+  <button id="org-leave">Выйти из организации</button>
+ </section>
+ <small id="orgHint" role="status"></small>
+</dialog>
 <dialog id="settings">
  <div class="row"><h2>Подключение</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <button id="diagnosticSettings" class="reportLink">Диагностика подключения</button>
@@ -147,6 +178,7 @@
 <dialog id="secure">
  <div class="row"><h2>Сквозное шифрование</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <p>Сравните этот код с участниками через другой канал связи. Он должен совпадать у всех.</p><div id="code"></div>
+ <button id="fullLink" class="reportLink">Скопировать полную ссылку</button>
  <button id="diagnosticCall" class="reportLink">Диагностика подключения</button>
  <p id="insideId" hidden></p><p>Ссылка и ID содержат ключ встречи. Передавайте её только приглашённым участникам.</p>
 </dialog>

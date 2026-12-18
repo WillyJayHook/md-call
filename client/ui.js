@@ -1,7 +1,7 @@
-import {CalendarDays,FileText,Paperclip,Send,Trash2,Camera,Download,File,ChevronLeft,ChevronRight,MessageCircle,Copy,Hash,createElement,Mic,MicOff,Video,VideoOff,ScreenShare,ShieldCheck,ClipboardPaste,CircleDot,PhoneOff,Settings2,UserRound,UserRoundPlus,UsersRound,Settings,Plus,ChevronDown,Link2,ArrowRight,Globe,X,Maximize2,Square,Wifi} from 'lucide'
+import {Smile,CalendarDays,FileText,Paperclip,Send,Trash2,Camera,Download,File,ChevronLeft,ChevronRight,MessageCircle,Copy,Hash,createElement,Mic,MicOff,Video,VideoOff,ScreenShare,ShieldCheck,ClipboardPaste,CircleDot,PhoneOff,Settings2,UserRound,UserRoundPlus,UsersRound,Settings,Plus,ChevronDown,Link2,ArrowRight,Globe,X,Maximize2,Square,Wifi} from 'lucide'
 import {landscape} from './vista.js'
 const $=id=>document.getElementById(id)
-const icons={calendar:CalendarDays,transcript:FileText,attach:Paperclip,send:Send,trash:Trash2,photo:Camera,download:Download,
+const icons={smile:Smile,calendar:CalendarDays,transcript:FileText,attach:Paperclip,send:Send,trash:Trash2,photo:Camera,download:Download,
   file:File,prev:ChevronLeft,forward:ChevronRight,chat:MessageCircle,copy:Copy,key:Hash,mic:Mic,micOff:MicOff,cam:Video,camOff:VideoOff,screen:ScreenShare,shield:ShieldCheck,paste:ClipboardPaste,
   rec:CircleDot,leave:PhoneOff,sliders:Settings2,user:UserRound,invite:UserRoundPlus,users:UsersRound,settings:Settings,
   plus:Plus,chevron:ChevronDown,link:Link2,arrow:ArrowRight,globe:Globe,close:X,expand:Maximize2,stop:Square,wifi:Wifi}
@@ -91,7 +91,7 @@ export function previewTracks(){
 export function busy(state){
   if(state&&pending)throw Error('Дождитесь включения устройства')
   transition=state
-  for(const id of ['name','link','paste','options','mode','preMic','preCam','hardware','editAvatar','calendarOpen','speechOpen'])$(id).disabled=state
+  for(const id of ['name','link','paste','options','mode','preMic','preCam','hardware','editAvatar','calendarOpen','speechOpen','orgOpen','personalOpen'])$(id).disabled=state
   $('error').hidden=true
   $('lobby').setAttribute('aria-busy',String(state))
 }
@@ -146,7 +146,7 @@ export function setup(button){
   $('link').onkeydown=e=>{if(e.key==='Enter')$('join').click()}
   button('paste',async()=>{
     const s=(await navigator.clipboard.readText()).trim()
-    if(!s.startsWith('mdcall://join/')&&!/^[0-9a-z]{28}$/i.test(s.replace(/[\s-]/g,'')))throw Error('Скопируйте ссылку или ID встречи')
+    if(!s.startsWith('mdcall://m/')&&!s.startsWith('mdcall://join/')&&!/^[0-9a-z]{28}$/i.test(s.replace(/[\s-]/g,'')))throw Error('Скопируйте ссылку или ID встречи')
     $('link').value=s;$('link').oninput();$('link').focus()
   })
   $('options').onclick=$('mode').onclick=()=>$('settings').showModal()

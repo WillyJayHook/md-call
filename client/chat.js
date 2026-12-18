@@ -11,6 +11,33 @@ const validPhoto=data=>typeof data==='string'&&data.length<=8200&&/^data:image\/
 export function chat(notice,refresh){
   let active,upload,used=0,unread=0
   const files=new Map(),photos=new Map(),seen=new Set()
+  const choices=new Map([['👍','Согласен'],['❤️','Сердце'],['👏','Аплодисменты'],['😂','Смешно'],['🎉','Поздравляю'],['😮','Удивление'],['👋','Привет'],['👎','Не согласен']])
+  const recent=new Map()
+  function react(p,emoji){
+    if(!choices.has(emoji)||Date.now()-(recent.get(p.identity)||0)<700)return
+    recent.set(p.identity,Date.now())
+    const feed=$('reactionFeed'),item=document.createElement('div'),face=document.createElement('span'),who=document.createElement('bdi')
+    face.textContent=emoji;who.textContent=p.isLocal?'Вы':p.name||'Участник'
+    item.append(face,who);feed.append(item)
+    while(feed.childElementCount>5)feed.firstChild.remove()
+    setTimeout(()=>item.remove(),3800)
+  }
+  $('react').onclick=()=>$('emotes').showModal()
+  $('emotes').onclick=e=>{if(e.target===$('emotes'))$('emotes').close()}
+  for(const [emoji,label] of choices){
+    const button=document.createElement('button')
+    button.textContent=emoji;button.title=label;button.setAttribute('aria-label',label)
+    button.onclick=async()=>{
+      $('emotes').close()
+      const ctx=active
+      if(!ctx||ctx.r.state!=='connected'){notice('Дождитесь подключения');return}
+      const p=ctx.r.localParticipant
+      if(Date.now()-(recent.get(p.identity)||0)<700)return
+      react(p,emoji)
+      try{await send(ctx,{type:'reaction',emoji})}catch{notice('Не удалось отправить реакцию')}
+    }
+    $('emojiList').append(button)
+  }
   function recipients(){
     const available=!!active?.r.remoteParticipants.size
     $('send').disabled=!available||!!active?.sending
@@ -55,6 +82,7 @@ export function chat(notice,refresh){
     f.el.textContent=f.name+' · Передача прервана'
   }
   function reset(){
+    $('emotes').close();$('reactionFeed').replaceChildren();recent.clear()
     active=null;show(false);unread=0;updateCount()
     for(const id of files.keys())abort(id)
     photos.clear();seen.clear();used=0;upload=null
@@ -90,6 +118,7 @@ export function chat(notice,refresh){
   async function receive(ctx,p,m){
     if(active!==ctx||!m||typeof m!=='object')return
     const sender=p.identity
+    if(m.type==='reaction'){react(p,m.emoji);return}
     if(m.type==='profile'){
       if(validPhoto(m.data)&&photos.get(sender)!==m.data){photos.set(sender,m.data);refresh()}
       if(m.hello&&portrait()&&Date.now()-(ctx.replied.get(sender)||0)>600){
@@ -155,7 +184,7 @@ export function chat(notice,refresh){
     })
     r.on(E.ParticipantDisconnected,p=>{
       if(ctx!==active)return
-      photos.delete(p.identity);ctx.replied.delete(p.identity)
+      recent.delete(p.identity);photos.delete(p.identity);ctx.replied.delete(p.identity)
       for(const id of files.keys())if(id.startsWith(p.identity+':'))abort(id)
     })
     const hello=()=>send(ctx,{type:'profile',data:portrait(),hello:true}).catch(()=>{})

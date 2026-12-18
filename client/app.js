@@ -6,7 +6,8 @@ import {chat} from './chat.js'
 import {speech} from './speech.js'
 import {icon,toggle,networkLabel,acquire,previewTracks,busy,explain,recording,begin,panel,setup} from './ui.js'
 import {Room, RoomEvent as E, Track, ExternalE2EEKeyProvider, isE2EESupported} from 'livekit-client'
-import {newMeeting,resolveId,inviteId,readInvite,routedInvite,discoveryKey} from './invite.mjs'
+import {workspace} from './workspace.js'
+import {newMeeting,shortLink,resolveId,inviteId,readInvite,routedInvite,discoveryKey} from './invite.mjs'
 import {election,pause,controlKey} from './election.mjs'
 import {record} from './record.js'
 import {hasSource,addSource,removeSource,closeSources,republish,detachCopies,recordedSources} from './capture.js'
@@ -192,7 +193,8 @@ const settings=desktop.options().then(({backup,addresses,capacity:score,online,w
       :'При включении или создании встречи Windows может запросить доступ для МД Связи и LiveKit. Для участия в звонках эту опцию можно оставить выключенной.'
   }
   $('internetOption').hidden=!online
-  $('internet').checked=online
+  $('internet').checked=online&&localStorage.getItem('internetSearch')!=='off'
+  $('internet').addEventListener('change',()=>localStorage.setItem('internetSearch',$('internet').checked?'on':'off'))
   networkLabel()
   toggleCommunity()
   capacity=score
@@ -203,6 +205,8 @@ const settings=desktop.options().then(({backup,addresses,capacity:score,online,w
   $('create').disabled=!$('address').value
   if(!addresses.length&&!backup){$('error').textContent='Нет доступной сети. Проверьте подключение и перезапустите приложение.';$('error').hidden=false}
 }).catch(()=>notice('Не удалось получить сетевые адреса'))
+
+workspace(settings,event=>enter(true,event),notice)
 
 function displayNext(names,owner){
   $('next').textContent=names.length?'Следующий хост · '+names.join(' → '):'Подбираем следующего хоста…'
@@ -625,14 +629,15 @@ async function enter(create,event){
     if(!create)trace('link',value.startsWith('mdcall://')?'link':'id')
     if(event)await connect((await resolveId(event.id)).link,create,null,!create)
     else if(create)await connect((await newMeeting()).link,true)
-    else if(value.startsWith('mdcall://'))await connect(value)
+    else if(value.startsWith('mdcall://join/'))await connect(value)
     else await connect((await resolveId(value)).link,false,null,true)
   }
   finally{entering=false;busy(false)}
 }
 button('create',()=>enter(true))
 button('join',()=>enter(false))
-button('copy',async()=>{await navigator.clipboard.writeText(invite);notice('Ссылка с ключом скопирована')})
+button('fullLink',async()=>{await navigator.clipboard.writeText(invite);$('fullLink').textContent='Полная ссылка скопирована';setTimeout(()=>$('fullLink').textContent='Скопировать полную ссылку',2500)})
+button('copy',async()=>{await navigator.clipboard.writeText(privateId?shortLink(privateId):invite);notice('Ссылка с ключом скопирована')})
 button('leave',async()=>{
   if(awaitingNetwork&&!joining)return leave()
   if(moving)return notice('Дождитесь переподключения')

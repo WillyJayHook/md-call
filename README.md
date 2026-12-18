@@ -12,8 +12,12 @@ Video meetings for macOS and Windows. One participant hosts a LiveKit server. Wh
 
 1. Build the client below. Set your display name and optionally choose a photo. Check the microphone and camera before joining.
 2. Select **Создать встречу** to start now or **Календарь** to schedule a meeting. Open a scheduled meeting manually at the agreed time.
-3. Share the private ID or complete invitation over a trusted channel. Guests paste it into **Ссылка или ID встречи**. Anyone with the ID or link has the meeting secret.
+3. Share the short link, private ID or complete invitation over a trusted channel. Guests paste it into **Ссылка или ID встречи**. Anyone with the ID or link has the meeting secret.
 4. Use the shield button to compare verification codes over a separate trusted channel.
+
+Use **Постоянная ссылка** to copy or start a recurring room on the same computer. Replace the link before the next meeting if membership changes. Version 0.6.0 decodes short invitations locally. The shield menu offers the full link for older clients. Choose **Реакции** for temporary emoji reactions.
+
+Use **Организация** to generate or enter a shared group ID. Clients sharing it can see each other's display names while internet discovery is enabled. Keep the ID private. Names are self-selected and group membership does not grant meeting access.
 
 ![Encrypted meeting chat with a downloadable attachment in a test room](docs/images/chat.png)
 

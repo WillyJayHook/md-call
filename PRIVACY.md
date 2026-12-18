@@ -1,6 +1,12 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.5.2 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.6.0 preview. You can use local recording transcription without joining a call.
+
+## Optional organization and recurring rooms
+
+The desktop client stores the personal room ID, organization ID and organization name preference (your display name) in a local file encrypted using Electron safeStorage. Short invitations encode the private meeting ID locally. No URL shortening provider receives them. A recurring room reuses its key until you replace the link.
+
+Creating or joining an organization enables automatic presence while the app runs with internet discovery on, including after relaunch. HyperDHT peers can observe network addresses, timing and a shared lookup topic. They may retain encrypted signed records containing a display name and timestamp. The client treats records older than 85 seconds as expired. Anyone with the organization ID can decrypt names and publish a self-selected name. Leaving stops publication and removes local membership. It cannot erase copies retained by other parties. Reactions are temporary encrypted meeting messages.
 
 ## Connection diagnostics
 
@@ -9,7 +15,7 @@ The app keeps up to 500 connection events in memory per window until you clear t
 ## Local data
 
 - The app remembers your display name and optional photo in local browser storage. Edit the profile to change the name or remove the photo. The local calendar stores meeting titles, dates and private IDs using Electron safeStorage. Delete individual events in the calendar.
-- The meeting ID and full link each grant access to the meeting. Clipboard history and OS clipboard sync may retain invitations or copied transcripts.
+- The meeting ID, short link and full link each grant access to the meeting. Clipboard history and OS clipboard sync may retain invitations or copied transcripts.
 - The chat holds messages and attachments in memory during the meeting. Files you save remain on disk. Other participants may save or forward what they receive.
 - Recording saves a WebM file locally. The built-in Whisper model processes audio locally. The transcription feature does not upload the recording. Exported text and recordings stay in the folder you choose until you remove them. Seek permission before recording.
 - Use Windows Settings → Apps → Installed apps to uninstall the client, or quit and move the macOS app to Trash. Uninstalling may leave profile data and saved files behind. Remove those separately if needed.

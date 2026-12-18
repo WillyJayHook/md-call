@@ -42,7 +42,9 @@ async function fromSeed(seed){
   return {id:id.match(/.{4}/g).join('-'),link}
 }
 export const newMeeting=()=>fromSeed(hex(crypto.getRandomValues(new Uint8Array(16))))
+export const shortLink=id=>'mdcall://m/'+id.replaceAll('-','')
 export async function resolveId(value){
+  value=value.trim().replace(/^mdcall:\/\/m\//i,'')
   const text=value.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1')
   if(text.length!==28||[...text].some(c=>!alphabet.includes(c)))throw Error('Введите полный ID встречи или ссылку')
   const bits=[...text].reduce((n,c)=>n*32n+BigInt(alphabet.indexOf(c)),0n)

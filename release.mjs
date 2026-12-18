@@ -28,7 +28,7 @@ for(const target of selected.length?selected:targets){
       ...(monterey?{afterPack:async ({appOutDir})=>{
         execFileSync('python3',['build/monterey/verify.py',appOutDir+'/МД Связь.app',arm?'arm64':'x86_64'],{stdio:'inherit'})
       }}:{}),
-      files:['client/*.cjs','client/host.mjs','client/index.html','client/style.css','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*'],
+      files:['client/*.cjs','client/host.mjs','client/invite.mjs','client/index.html','client/style.css','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*'],
       extraResources:[{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt',...(windows?[]:['md-swap'])]}],
       asarUnpack:['**/*.node'],npmRebuild:false,
       artifactName:'MDCall-${version}-'+(monterey?'macOS12-':'')+(windows?'Windows-x64':arm?'Mac-AppleSilicon':'Mac-Intel')+'.${ext}',

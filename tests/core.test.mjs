@@ -97,3 +97,11 @@ test('Приватный ID восстанавливает приглашени�
  }
  assert.equal(await inviteId(createInvite()),null)
 })
+test('Короткая ссылка восстанавливает ключ и содержит контрольную сумму',async()=>{
+ const {shortLink,newMeeting,resolveId}=await import('../client/invite.mjs')
+ const plan=await newMeeting()
+ const link=shortLink(plan.id)
+ assert.equal(link.length,39)
+ assert.deepEqual(await resolveId(link),plan)
+ await assert.rejects(resolveId(link.slice(0,-1)+(link.endsWith('0')?'1':'0')))
+})

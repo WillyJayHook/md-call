@@ -1,4 +1,4 @@
-import {newMeeting,resolveId} from './invite.mjs'
+import {newMeeting,resolveId,shortLink} from './invite.mjs'
 import {icon,initials} from './ui.js'
 const $=id=>document.getElementById(id)
 let photo=''
@@ -119,7 +119,12 @@ export function calendar(enter){
         try{await save(events.filter(e=>e.id!==event.id));draw()}catch{$('calHint').textContent='Не удалось сохранить календарь'}
       },'Удалить из календаря')
       remove.append(icon('trash'));remove.setAttribute('aria-label',remove.title)
-      row.append(start,action('Изменить',()=>form(event)),remove)
+      const copyLink=action('',async()=>{
+        try{await navigator.clipboard.writeText(shortLink(event.id));$('calHint').textContent='Короткая ссылка скопирована.'}
+        catch{$('calHint').textContent='Не удалось скопировать ссылку.'}
+      },'Скопировать короткую ссылку')
+      copyLink.append(icon('link'));copyLink.setAttribute('aria-label',copyLink.title)
+      row.append(start,copyLink,action('Изменить',()=>form(event)),remove)
       card.append(title,code,row);list.append(card)
     }
     if(!list.childElementCount){

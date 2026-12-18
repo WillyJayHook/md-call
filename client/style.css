@@ -277,3 +277,27 @@ button.reportLink{background:transparent;color:var(--green);font-size:14px;text-
 #diagnosticDialog button:not(.icon){font-size:14px;padding:10px 12px}
 #diagnosticSave{width:100%}
 #diagnosticStatus{min-height:20px;margin-top:12px}
+#orgCount{background:#d9efe8;border-radius:20px;min-width:22px;padding:2px 6px;font-size:12px}
+#personalOpen{min-height:36px;margin-top:6px;color:var(--green);font-size:14px}
+#personalOpen svg{width:17px}
+#organization,#personal{max-height:92vh;overflow:auto}
+#orgForm label{margin-top:18px}
+#organization section>button,#personal>button{width:100%;margin-top:10px}
+#personalCopy,#orgCopy{color:var(--green);background:#dff0ea}
+#org-leave,#personalRotate{color:#9e3f37;font-size:14px}
+#memberList{list-style:none;padding:0;max-height:32vh;overflow:auto}
+#memberList li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#memberList span{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#dfefeb;color:var(--green);font-weight:600}
+#emotes{position:fixed;inset:auto 0 96px;margin:0 auto;width:fit-content;padding:8px;background:#233736;border:1px solid #405351;border-radius:20px}
+#emotes::backdrop{background:transparent;backdrop-filter:none}
+#emojiList{display:flex}
+#emojiList button{padding:5px;width:50px;font-size:26px}
+#emojiList button:hover{background:#415856;transform:translateY(-3px)}
+#reactionFeed{position:absolute;left:24px;bottom:110px;z-index:5;pointer-events:none;display:grid;justify-items:start;gap:6px}
+#reactionFeed>div{display:flex;align-items:center;gap:9px;background:#11201fed;color:white;padding:6px 16px 6px 10px;border-radius:30px;box-shadow:0 6px 18px #0002;animation:reactionIn .22s ease-out}
+#reactionFeed span{font-size:26px}
+#reactionFeed bdi{max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes reactionIn{from{transform:translateY(12px);opacity:0}}
+@media(max-width:1060px){#clock{display:none}}
+@media(max-width:900px){#top{gap:2px}#top>button:not(.icon){padding:0 7px;font-size:13px}#top>button:not(.icon) svg{display:none}.tools button{min-width:72px;padding:5px}.tools{gap:3px}}
+@media(prefers-reduced-motion:reduce){#reactionFeed>div{animation:none}}
