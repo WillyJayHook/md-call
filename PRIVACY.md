@@ -1,10 +1,12 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.6.1 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.6.2 preview. You can use local recording transcription without joining a call.
 
 ## Optional organization and recurring rooms
 
 The desktop client stores the personal room ID, organization ID and organization name preference (your display name) in a local file encrypted using Electron safeStorage. Short invitations encode the private meeting ID locally. No URL shortening provider receives them. A recurring room reuses its key until you replace the link.
+
+Closing the window keeps the app running, including enabled organization presence, calls and volunteer relay activity. Lobby preview capture stops. Confirming background operation during a meeting keeps active media, screen sharing and recording running. Use **Выйти из приложения** in the tray or menu bar to quit.
 
 Creating or joining an organization enables automatic presence while the app runs with internet discovery on, including after relaunch. HyperDHT peers can observe network addresses, timing and a shared lookup topic. They may retain encrypted signed records containing a display name and timestamp. The client treats records older than 85 seconds as expired. Anyone with the organization ID can decrypt names and publish a self-selected name. Leaving stops publication and removes local membership. It cannot erase copies retained by other parties. Reactions are temporary encrypted meeting messages.
 

@@ -60,6 +60,8 @@ async function client(){
  const idle='!document.getElementById("phoneDialog").open'
  if(caller){
    await until('!!document.querySelector(".memberCall:enabled")')
+   for(let i=0;i<200&&!existsSync(path.join(dir,'hidden'));i++)await delay(100)
+   assert(existsSync(path.join(dir,'hidden')))
    await snap('list')
    await dial()
    await until(phase('Вызов отклонён'))
@@ -69,15 +71,42 @@ async function client(){
    await until(idle);await delay(2800)
    await dial()
  }else{
+   await run('document.getElementById("organization").close()')
+   await click('preCam')
+   await until('!!document.querySelector("#preview video")')
+   await run('window.previewTest=document.querySelector("#preview video").srcObject.getVideoTracks()[0];true')
+   w.close()
+   await until('window.previewTest.readyState==="ended"')
+   assert(!w.isVisible())
+   app.emit('activate')
+   assert(w.isVisible())
+   w.close()
+   assert(!w.isVisible())
+   writeFileSync(path.join(dir,'hidden'),'ok')
    await until(incoming)
+   assert(w.isVisible())
    assert(await run('document.getElementById("call").hidden&&!document.querySelector("audio,video")'))
    await snap('incoming');await click('phoneReject')
    await until(phase('Вызов отменён'));await click('phoneReject')
-   await until(incoming);await click('phoneAnswer')
+   w.close()
+   assert(!w.isVisible())
+   await until(incoming)
+   assert(w.isVisible())
+   await click('phoneAnswer')
  }
  await until(idle+'&&!document.getElementById("call").hidden&&document.getElementById("count").textContent==="2"',105000)
  assert(await run('document.getElementById("status").textContent.includes("E2EE")'))
  if(caller){
+   const {dialog}=require('electron')
+   const original=dialog.showMessageBox
+   try{
+     let confirms=0
+     dialog.showMessageBox=async()=>({response:confirms++})
+     w.close();await delay(250);assert(w.isVisible())
+     w.close();await delay(250);assert(!w.isVisible())
+     assert.equal(confirms,2)
+     app.emit('activate')
+   }finally{dialog.showMessageBox=original}
    await click('mic')
    for(let i=0;i<150&&!existsSync(path.join(dir,'media'));i++)await delay(200)
    assert(existsSync(path.join(dir,'media')))
@@ -90,7 +119,11 @@ async function client(){
  assert(history.some(e=>e.state==='connected'))
  assert(!/Анна|Денис|org-|mdcall:/.test(JSON.stringify(history)))
  await click('leave');await until('document.getElementById("call").hidden')
- app.exit(0)
+ w.close()
+ assert(!w.isVisible())
+ const timeout=setTimeout(()=>app.exit(1),5000)
+ w.once('closed',()=>clearTimeout(timeout))
+ app.quit()
 }
 if(process.versions.electron)client().catch(e=>{console.error(e);require('electron').app.exit(1)})
 else runPair().catch(e=>{console.error(e);process.exitCode=1})

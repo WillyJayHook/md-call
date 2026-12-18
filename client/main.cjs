@@ -11,11 +11,14 @@ async function finish(){
   last={id:++serial,size,path:currentPath}
 
 }
-app.whenReady().then(()=>{
+// The macOS updater launches the replacement before quitting the old process.
+if(process.platform==='win32'&&app.isPackaged&&!app.requestSingleInstanceLock())app.quit()
+else app.whenReady().then(()=>{
   win=new BrowserWindow({width:1180,height:800,minWidth:750,minHeight:520,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,backgroundThrottling:false}})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
+  require('./tray.cjs')(win,inCall,()=>!!file)
   win.on('closed',()=>finish().finally(()=>app.quit()))
   session.defaultSession.setDisplayMediaRequestHandler(async(req,callback)=>{
     const source=selected;selected=null

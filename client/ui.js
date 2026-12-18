@@ -61,7 +61,11 @@ function release(id,stop=true){
   }else $('preview').querySelector('video')?.remove()
   hint()
 }
-function show(id,t){
+let previewGeneration=0
+async function startPreview(id,device){
+  const generation=previewGeneration
+  const t=await acquire(id,device)
+  if(generation!==previewGeneration){t.stop();return}
   release(id)
   captures.set(id,t)
   t.onended=()=>release(id)
@@ -122,6 +126,12 @@ export function panel(open){
   if(!open){$('search').value='';$('search').oninput();$('people').focus()}
 }
 export function setup(button){
+  window.onHidePreview(()=>{
+    previewGeneration++
+    release('mic')
+    release('cam')
+    if($('phoneDialog').open&&!$('phoneAnswer').hidden)$('phoneHint').textContent=$('mediaHint').textContent
+  })
   for(const el of document.querySelectorAll('[data-icon]'))el.prepend(icon(el.dataset.icon))
   landscape($('vista'));hint();recording(false)
   const clock=()=>{
@@ -156,7 +166,7 @@ export function setup(button){
   for(const [id,key] of [['mic','preMic'],['cam','preCam']])button(key,async()=>{
     if(captures.has(id))return release(id)
     pending++
-    try{show(id,await acquire(id))}finally{pending--}
+    try{await startPreview(id)}finally{pending--}
   })
   const inputs=[['mic','audioInput','audioinput'],['cam','videoInput','videoinput']]
   button('hardware',async()=>{
@@ -176,7 +186,7 @@ export function setup(button){
     try{
       for(const [id,key] of inputs){
         const next=$(key).value
-        if(next!==devices[id]&&captures.has(id))show(id,await acquire(id,next))
+        if(next!==devices[id]&&captures.has(id))await startPreview(id,next)
         devices[id]=next
       }
     }finally{pending--}

@@ -118,7 +118,8 @@ module.exports=function routing(app,ipcMain,updating=()=>false){
     dispose(prev?.pendingJoin)
     dispose(prev)
   }
-  app.on('before-quit',()=>{
+  app.on('before-quit',event=>{
+    if(event.defaultPrevented)return
     for(const sender of volunteers.keys())stopVolunteer(sender)
     for(const sender of sessions.keys())release(sender)
     for(const sender of networks.keys())closeNetwork(sender)
