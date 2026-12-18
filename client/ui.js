@@ -1,7 +1,7 @@
-import {Smile,CalendarDays,FileText,Paperclip,Send,Trash2,Camera,Download,File,ChevronLeft,ChevronRight,MessageCircle,Copy,Hash,createElement,Mic,MicOff,Video,VideoOff,ScreenShare,ShieldCheck,ClipboardPaste,CircleDot,PhoneOff,Settings2,UserRound,UserRoundPlus,UsersRound,Settings,Plus,ChevronDown,Link2,ArrowRight,Globe,X,Maximize2,Square,Wifi} from 'lucide'
+import {Phone,Smile,CalendarDays,FileText,Paperclip,Send,Trash2,Camera,Download,File,ChevronLeft,ChevronRight,MessageCircle,Copy,Hash,createElement,Mic,MicOff,Video,VideoOff,ScreenShare,ShieldCheck,ClipboardPaste,CircleDot,PhoneOff,Settings2,UserRound,UserRoundPlus,UsersRound,Settings,Plus,ChevronDown,Link2,ArrowRight,Globe,X,Maximize2,Square,Wifi} from 'lucide'
 import {landscape} from './vista.js'
 const $=id=>document.getElementById(id)
-const icons={smile:Smile,calendar:CalendarDays,transcript:FileText,attach:Paperclip,send:Send,trash:Trash2,photo:Camera,download:Download,
+const icons={phone:Phone,smile:Smile,calendar:CalendarDays,transcript:FileText,attach:Paperclip,send:Send,trash:Trash2,photo:Camera,download:Download,
   file:File,prev:ChevronLeft,forward:ChevronRight,chat:MessageCircle,copy:Copy,key:Hash,mic:Mic,micOff:MicOff,cam:Video,camOff:VideoOff,screen:ScreenShare,shield:ShieldCheck,paste:ClipboardPaste,
   rec:CircleDot,leave:PhoneOff,sliders:Settings2,user:UserRound,invite:UserRoundPlus,users:UsersRound,settings:Settings,
   plus:Plus,chevron:ChevronDown,link:Link2,arrow:ArrowRight,globe:Globe,close:X,expand:Maximize2,stop:Square,wifi:Wifi}

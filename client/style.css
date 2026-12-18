@@ -301,3 +301,19 @@ button.reportLink{background:transparent;color:var(--green);font-size:14px;text-
 @media(max-width:1060px){#clock{display:none}}
 @media(max-width:900px){#top{gap:2px}#top>button:not(.icon){padding:0 7px;font-size:13px}#top>button:not(.icon) svg{display:none}.tools button{min-width:72px;padding:5px}.tools{gap:3px}}
 @media(prefers-reduced-motion:reduce){#reactionFeed>div{animation:none}}
+#memberList li bdi{flex:1;min-width:0}
+#memberList .memberCall{margin-left:auto;background:#ddf0e9;color:var(--green);font-size:13px;gap:6px;min-height:36px;padding:0 10px}
+#memberList .memberCall:not(:disabled):hover{background:#c9e8dd}
+.memberCall svg{width:16px}
+#phoneDialog{width:min(390px,94vw);text-align:center;max-height:92vh;overflow:auto;padding:28px}
+#callerBadge{display:grid;place-items:center;width:88px;height:88px;background:var(--green);color:white;border-radius:50%;font-size:30px;font-weight:600;margin:26px auto 20px;box-shadow:0 0 0 8px #def1e9}
+#phoneDialog.ringing #callerBadge{animation:phonePulse 1.65s ease infinite}
+@keyframes phonePulse{50%{box-shadow:0 0 0 12px #def1e9,0 0 0 21px #eaf5f1}}
+@media(prefers-reduced-motion:reduce){#phoneDialog.ringing #callerBadge{animation:none}}
+#phonePhase{color:var(--green);font-weight:600}
+#callerName{overflow-wrap:anywhere;unicode-bidi:plaintext}
+#phoneHint{margin-top:10px}
+#phoneActions{display:flex;gap:10px;margin-top:22px}
+#phoneActions button{flex:1;min-height:48px;padding:0 10px}
+#phoneReject{background:#f9e3e1;color:#aa302c}
+#phoneReject:hover{background:#fad3d1}

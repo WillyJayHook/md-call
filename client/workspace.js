@@ -1,7 +1,7 @@
 import {shortLink} from './invite.mjs'
-import {initials} from './ui.js'
+import {initials,icon} from './ui.js'
 const $=id=>document.getElementById(id)
-export function workspace(settings,enter,notice){
+export function workspace(settings,enter,notice,dial){
   let room='',org,loaded=false
   const name=()=>$('name').value.trim()
   const message=(id,text)=>{$(id).textContent=text}
@@ -31,19 +31,39 @@ export function workspace(settings,enter,notice){
     org=data
     const joined=!!data.id
     $('orgForm').hidden=joined;$('orgMembers').hidden=!joined
-    const others=data.names||[]
+    const others=data.peers||[]
     $('orgCount').hidden=!joined||!data.online
     message('orgCount',others.length+1)
     if(!joined){$('memberList').replaceChildren();return}
     message('orgStatus',!data.enabled?'Поиск приостановлен. Включите «Поиск через интернет».':
       !data.online?'Подключаемся к сети поиска…':'В сети · '+(others.length+1))
-    const rows=[data.name,...others].map((name,i)=>{
+    const rows=[{name:data.name},...others].map(({name,ref,callable,ready},i)=>{
       const row=document.createElement('li'),avatar=document.createElement('span'),label=document.createElement('bdi')
       avatar.textContent=initials(name);label.textContent=name+(i?'':' · вы')
       row.append(avatar,label)
+      if(i){
+        const button=document.createElement('button')
+        button.className='memberCall'
+        button.disabled=!callable||!ready||!data.online
+        const caption=!callable?'Нужно обновление':button.disabled?'Поиск сети':'Позвонить'
+        if(!button.disabled)button.append(icon('phone'))
+        button.append(caption)
+        button.setAttribute('aria-label',caption+' · '+name)
+        button.onclick=async()=>{
+          button.disabled=true
+          try{
+            if(!await dial(ref))message('orgHint','Не удалось вызвать участника. Обновите список и повторите звонок.')
+          }finally{button.disabled=false}
+        }
+        row.append(button)
+      }
       return row
     })
-    $('memberList').replaceChildren(...rows)
+    const signature=JSON.stringify([data.name,data.online,others])
+    if(signature!==$('memberList').dataset.signature||!$('memberList').childElementCount){
+      $('memberList').dataset.signature=signature
+      $('memberList').replaceChildren(...rows)
+    }
   }
   async function request(action){
     await settings

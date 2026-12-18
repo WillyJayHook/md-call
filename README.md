@@ -19,6 +19,8 @@ Use **Постоянная ссылка** to copy or start a recurring room on t
 
 Use **Организация** to generate or enter a shared group ID. Clients sharing it can see each other's display names while internet discovery is enabled. Keep the ID private. Names are self-selected and group membership does not grant meeting access.
 
+With both clients on 0.6.1 or later, select **Позвонить** next to a member in **Организация**. The recipient can accept or decline. Both apps must be open and able to establish a direct HyperDHT connection. After acceptance the caller hosts a fresh meeting. Check the preview controls for the initial microphone and camera state.
+
 ![Encrypted meeting chat with a downloadable attachment in a test room](docs/images/chat.png)
 
 | Feature | Behavior |

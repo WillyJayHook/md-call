@@ -1,12 +1,16 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.6.0 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.6.1 preview. You can use local recording transcription without joining a call.
 
 ## Optional organization and recurring rooms
 
 The desktop client stores the personal room ID, organization ID and organization name preference (your display name) in a local file encrypted using Electron safeStorage. Short invitations encode the private meeting ID locally. No URL shortening provider receives them. A recurring room reuses its key until you replace the link.
 
 Creating or joining an organization enables automatic presence while the app runs with internet discovery on, including after relaunch. HyperDHT peers can observe network addresses, timing and a shared lookup topic. They may retain encrypted signed records containing a display name and timestamp. The client treats records older than 85 seconds as expired. Anyone with the organization ID can decrypt names and publish a self-selected name. Leaving stops publication and removes local membership. It cannot erase copies retained by other parties. Reactions are temporary encrypted meeting messages.
+
+## Calls within an organization
+
+With organization presence active, the app advertises its ability to receive calls. A call uses an encrypted HyperDHT connection to the selected device. Peers may see each other’s network address. The receiving app shows the caller’s chosen name and may restore a minimized window. Participants can decline, cancel, or let a call expire. Only after acceptance does the caller create and send a fresh meeting credential over that connection. Joining uses the microphone and camera settings from the preview. The app does not upload call history. Connection diagnostics include call stages and their timestamps.
 
 ## Connection diagnostics
 

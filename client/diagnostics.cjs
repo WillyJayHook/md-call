@@ -5,11 +5,11 @@ const os=require('node:os')
 // exception text, URLs, interface names, WebRTC stats or meeting identifiers.
 const stages=new Set(('host guest restore retry network online internet community standby adapters volunteer '+
   'publication probe lan dht participant volunteerLookup transport check join tls link livekit signal media encryption room '+
-  'iceSend iceReceive hostGateway nodeRegistration peerHandshake bridge').split(' '))
+  'iceSend iceReceive hostGateway nodeRegistration peerHandshake bridge orgCall').split(' '))
 const states=new Set(('start ok failed active ready unavailable enabled disabled changed lost reconnecting reconnected left '+
   'offline empty peer lan direct participant community backup host guest reused fresh timeout refused reset unreachable '+
   'certificate denied malformed closed aborted other udp tcp checking disconnected connected new completed '+
-  'none one several link id').split(' '))
+  'none one several link id incoming dialing ringing accepted declined missed cancelled dismissed busy').split(' '))
 const allowedCodes=new Map(Object.entries({
   ECONNRESET:'reset',ECONNREFUSED:'refused',ETIMEDOUT:'timeout',EHOSTUNREACH:'unreachable',
   ENETUNREACH:'unreachable',EACCES:'denied',EPERM:'denied',ERR_STREAM_PREMATURE_CLOSE:'closed',

@@ -125,6 +125,16 @@
  <button id="personalStart" class="primary">Начать встречу</button>
  <button id="personalRotate" class="reportLink">Заменить ссылку</button>
 </dialog>
+<dialog id="phoneDialog" aria-labelledby="callerName" aria-describedby="phonePhase">
+ <div id="phonePhase" role="status"></div>
+ <div id="callerBadge"></div>
+ <h2 id="callerName"></h2>
+ <small id="phoneHint"></small>
+ <div id="phoneActions">
+  <button id="phoneReject" data-icon="leave"><span>Отклонить</span></button>
+  <button id="phoneAnswer" data-icon="phone" class="primary">Принять</button>
+ </div>
+</dialog>
 <dialog id="organization" aria-labelledby="orgTitle">
  <div class="row"><h2 id="orgTitle">Организация</h2><button class="icon close" data-icon="close" aria-label="Закрыть"></button></div>
  <section id="orgForm">

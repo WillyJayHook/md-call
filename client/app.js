@@ -6,6 +6,7 @@ import {chat} from './chat.js'
 import {speech} from './speech.js'
 import {icon,toggle,networkLabel,acquire,previewTracks,busy,explain,recording,begin,panel,setup} from './ui.js'
 import {Room, RoomEvent as E, Track, ExternalE2EEKeyProvider, isE2EESupported} from 'livekit-client'
+import {phone} from './phone.js'
 import {workspace} from './workspace.js'
 import {newMeeting,shortLink,resolveId,inviteId,readInvite,routedInvite,discoveryKey} from './invite.mjs'
 import {election,pause,controlKey} from './election.mjs'
@@ -206,7 +207,11 @@ const settings=desktop.options().then(({backup,addresses,capacity:score,online,w
   if(!addresses.length&&!backup){$('error').textContent='Нет доступной сети. Проверьте подключение и перезапустите приложение.';$('error').hidden=false}
 }).catch(()=>notice('Не удалось получить сетевые адреса'))
 
-workspace(settings,event=>enter(true,event),notice)
+const directCalls=phone({
+  occupied:()=>entering||joining||!!room||moving||updating()||!!stopRecording,
+  enter,leave,connected:()=>!!room
+})
+workspace(settings,event=>enter(true,event),notice,directCalls.dial)
 
 function displayNext(names,owner){
   $('next').textContent=names.length?'Следующий хост · '+names.join(' → '):'Подбираем следующего хоста…'
@@ -618,13 +623,13 @@ async function leave(reason){
   if(reason)notice(reason)
 }
 let entering=false
-const updating=updateUI(()=>entering||joining||!!room||moving||!!stopRecording,notice)
+const updating=updateUI(()=>entering||joining||!!room||moving||!!stopRecording||directCalls.busy(),notice)
 async function enter(create,event){
   if(entering||joining||room||updating())return
   if(create&&!event&&$('link').value.trim()&&!confirm('Вы вставили приглашение. Создать отдельную встречу?'))return
   entering=true
-  busy(true)
   try{
+    busy(true)
     const value=$('link').value.trim()
     if(!create)trace('link',value.startsWith('mdcall://')?'link':'id')
     if(event)await connect((await resolveId(event.id)).link,create,null,!create)
