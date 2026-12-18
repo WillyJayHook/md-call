@@ -13,9 +13,9 @@ self.fetch=async (input,opts)=>{
   return localFetch(url,opts)
 }
 let transcriber
-onmessage=async({data:{audio,language}})=>{
+onmessage=async({data:{audio,language,quality}})=>{
   try{
-    transcriber??=await pipeline('automatic-speech-recognition','whisper',{device:'wasm',dtype:'q8'})
+    transcriber??=await pipeline('automatic-speech-recognition',quality==='small'?'whisper-small':'whisper',{device:'wasm',dtype:'q8'})
     if(!audio)return postMessage({ready:true})
     const result=await transcriber(audio,{language,task:'transcribe',return_timestamps:true})
     postMessage({chunks:result.chunks,text:result.text})

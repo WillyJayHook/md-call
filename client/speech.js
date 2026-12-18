@@ -1,3 +1,5 @@
+import {speechBuffer,mergeText,speakerAt} from './speech-audio.mjs'
+import {recordingTurns} from './record.js'
 import {Input,ALL_FORMATS,BlobSource,CustomSource,AudioBufferSink} from 'mediabunny'
 const $=id=>document.getElementById(id)
 const stamp=time=>new Date(Math.floor(time)*1000).toISOString().slice(11,19)
@@ -15,7 +17,7 @@ async function* windows(input,job){
   if(!track||!await track.canDecode())throw Error('Нет поддерживаемой звуковой дорожки')
   const sink=new AudioBufferSink(track)
   const duration=await track.computeDuration()
-  const buffers=[]
+  const buffers=[],queue=speechBuffer()
   let seconds=0,start=0
   async function pack(){
     const sampleRate=buffers[0].sampleRate
@@ -36,21 +38,34 @@ async function* windows(input,job){
     node.buffer=mono;node.connect(ctx.destination);node.start()
     const audio=(await ctx.startRendering()).getChannelData(0).slice()
     buffers.length=0;seconds=0
-    return {start,audio,duration}
+    return queue.push(audio,start)
   }
   for await(const {timestamp,buffer} of sink.buffers()){
     if(job.cancelled)return
     if(!buffers.length)start=Math.max(0,timestamp)
     buffers.push(buffer);seconds+=buffer.duration
-    if(seconds>=27||(seconds>=22&&buffer.getChannelData(0).every(v=>Math.abs(v)<.008)))yield await pack()
+    if(seconds>=6){
+      for(const chunk of await pack())yield {...chunk,duration}
+
+    }
   }
-  if(buffers.length)yield await pack()
+  if(buffers.length)for(const chunk of await pack())yield {...chunk,duration}
+  const final=queue.finish()
+  if(final)yield {...final,duration}
 }
 export function speech(){
   let selected,last,job,outputName='meeting',edited=false
   const state=text=>$('speechState').textContent=text
+  const quality=$('speechQuality')
+  quality.value=localStorage.getItem('speechQuality')==='tiny'?'tiny':'small'
+  function hint(){
+    const mode=quality.value==='small'?'Точный режим требует больше времени.':'Быстрый режим может чаще ошибаться.'
+    $('speechHint').textContent=mode+(recordingTurns(selected?.id).length?' Имена по активности микрофонов приблизительны.':'')
+  }
+  quality.onchange=()=>{localStorage.setItem('speechQuality',quality.value);hint()}
+  hint()
   const select=file=>{
-    selected=file
+    selected=file;hint()
     $('sourceName').textContent=file.name
     $('recognize').disabled=false
   }
@@ -85,14 +100,14 @@ export function speech(){
     }catch{state('Выберите другое имя файла или другую папку')}
   }
   function mark(running){
-    for(const id of ['lang','recent','openFile','saveText','copyText'])$(id).disabled=running
+    for(const id of ['lang','speechQuality','recent','openFile','saveText','copyText'])$(id).disabled=running
     for(const id of ['speechOpen','inSpeech'])$(id).classList.toggle('processing',running)
     text.readOnly=running;$('progress').hidden=!running
     $('recognize').textContent=running?'Отменить':'Расшифровать'
   }
   $('recognize').onclick=async()=>{
     if(job){
-      job.cancelled=true;job.worker?.terminate();job.reject?.(Error('Отменено'))
+      job.cancelled=true;desktop.speechRun(null).catch(()=>{});job.worker?.terminate();job.reject?.(Error('Отменено'))
       job.input?.dispose()
       return
     }
@@ -103,34 +118,65 @@ export function speech(){
     state('Запуск Whisper на этом компьютере…')
     $('progress').removeAttribute('value')
     try{
-      const worker=current.worker=new Worker('../dist/speech-worker.js',{type:'module'})
-      const run=audio=>new Promise((resolve,reject)=>{
-        current.reject=reject
-        worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
-        worker.onerror=()=>reject(Error('Whisper недоступен'))
-        worker.postMessage({language:$('lang').value||undefined,audio},audio?[audio.buffer]:[])
-      })
-      await run()
+      const options={language:$('lang').value||undefined,quality:quality.value}
+      const turns=recordingTurns(selected.id)
+      let previous='',previousLine='',repeat=0,lastTime=0
+      async function run(audio){
+        if(!current.worker){
+          const result=await desktop.speechRun({...options,audio}).catch(()=>null)
+          if(current.cancelled)throw Error('Отменено')
+          if(result&&!result.error)return result
+          await desktop.speechRun(null).catch(()=>{})
+          if(current.cancelled)throw Error('Отменено')
+          current.worker=new Worker('../dist/speech-worker.js',{type:'module'})
+        }
+        const worker=current.worker
+        return new Promise((resolve,reject)=>{
+          current.reject=reject
+          worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
+          worker.onerror=()=>reject(Error('Whisper недоступен'))
+          worker.postMessage({...options,audio},[audio.buffer])
+        })
+      }
       const input=current.input=new Input({formats:ALL_FORMATS,source:sourceFor(selected)})
       state('Чтение звуковой дорожки…')
-      for await(const {audio,start,duration} of windows(input,current)){
+      for await(const {audio,start,end,duration,timeAt,shared} of windows(input,current)){
         if(current.cancelled)break
+        $('progress').value=Math.min(1,start/duration)
         state('Распознавание · '+stamp(start)+' из '+stamp(duration))
-        const end=start+audio.length/16000
-        if(audio.some(v=>Math.abs(v)>.001)){
-          const {chunks,text:plain}=await run(audio)
-          for(const segment of chunks?.length?chunks:[{text:plain}]){
-            if(segment.text?.trim())text.value+='['+stamp(start+(segment.timestamp?.[0]||0))+'] '+segment.text.trim()+'\n'
-          }
-          text.scrollTop=text.scrollHeight
+        const {chunks,text:plain}=await run(audio)
+        const segments=chunks?.length?chunks:[{text:plain}]
+        let boundary=shared
+        const lines=[]
+        let lastSpeaker,lastEnd=0
+        for(const [index,segment] of segments.entries()){
+          const value=mergeText(previous,segment.text||'',boundary)
+          if(!value)continue
+          boundary=false
+          const from=timeAt(segment.timestamp?.[0]||0)
+          const to=timeAt(segment.timestamp?.[1]??segments[index+1]?.timestamp?.[0]??Infinity)
+          const speaker=speakerAt(turns,from,to)
+          const line=speaker+' '+value
+          repeat=line===previousLine?repeat+1:0
+          previousLine=line
+          if(repeat>=2&&value.length>12)continue
+          lastTime=Math.max(lastTime,from)
+          if(lines.length&&lastSpeaker===speaker&&from-lastEnd<1.2&&lines.at(-1).length<210&&!/[.!?…]$/u.test(lines.at(-1)))
+            lines[lines.length-1]+=' '+value
+          else lines.push('['+stamp(lastTime)+'] '+(speaker?speaker+' — ':'')+value)
+          lastSpeaker=speaker;lastEnd=to
+          previous=(previous+' '+value).slice(-300)
         }
+        if(lines.length)text.value+=lines.join('\n')+'\n'
+        text.scrollTop=text.scrollHeight
         $('progress').value=Math.min(1,end/duration)
       }
       state(current.cancelled?'Остановлено':text.value?'Готово. Проверьте текст перед сохранением.':'Речь не обнаружена')
     }catch(e){
-      if(!current.cancelled)console.warn('Whisper',e.message)
-      state(current.cancelled?'Остановлено':'Не удалось распознать запись. Проверьте звук и формат файла.')
+      if(!current.cancelled)console.warn('Whisper: transcription failed')
+      state(current.cancelled?'Остановлено':'Не удалось распознать запись. Проверьте формат файла или попробуйте быстрый режим.')
     }finally{
+      desktop.speechRun(null).catch(()=>{})
       current.worker?.terminate();current.input?.dispose()
       job=null;mark(false);edited=!!text.value
     }

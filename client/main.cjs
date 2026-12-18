@@ -9,7 +9,7 @@ async function finish(){
   if(!current)return
   const size=await current.stat().then(s=>s.size).finally(()=>current.close())
   last={id:++serial,size,path:currentPath}
-
+  return last.id
 }
 // The macOS updater launches the replacement before quitting the old process.
 if(process.platform==='win32'&&app.isPackaged&&!app.requestSingleInstanceLock())app.quit()
@@ -45,6 +45,7 @@ else app.whenReady().then(()=>{
   })
   ipcMain.handle('finish',finish)
   require('./local.cjs')(win)
+  require('./speech-service.cjs')(win)
   require('./workspace.cjs')(win,()=>inCall()||updating())
   require('./diagnostics.cjs').setup(require('electron'),win)
   ipcMain.handle('lastRecording',()=>last?{name:path.basename(last.path),size:last.size,id:last.id}:null)

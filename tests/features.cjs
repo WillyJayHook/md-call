@@ -130,6 +130,8 @@ async function main(){
    const webm=await run(a,'document.getElementById("transcript").value')
    console.log('Recorded WebM',webm.slice(0,160))
    assert.match(webm,/встреч|проект/i)
+   assert.match(webm,/Вы — /)
+   assert.doesNotMatch(result,/Вы — /)
    await run(a,'document.getElementById("speech").close()')
    await click(a,'#leave')
    await until(a,'document.getElementById("call").hidden')

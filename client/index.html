@@ -106,11 +106,13 @@
 </dialog>
 <dialog id="speech">
  <div class="row"><h2>Расшифровка записи</h2><button class="icon close" data-icon="close" aria-label="Свернуть"></button></div>
- <p>Whisper обрабатывает звук на вашем компьютере. Сначала остановите запись или выберите готовый файл.</p>
+ <p>Whisper работает на этом компьютере. Звук остаётся у вас.</p>
  <input id="mediaFile" type="file" accept="audio/*,video/webm,video/mp4,.webm,.m4a,.wav,.mp3" hidden>
  <div class="speechOptions"><button id="openFile" data-icon="file">Выбрать файл</button><button id="recent" hidden>Последняя запись</button>
+ <select id="speechQuality" aria-label="Режим распознавания"><option value="small">Точный · Small</option><option value="tiny">Быстрый · Tiny</option></select>
  <select id="lang" aria-label="Язык"><option value="russian">Русский</option><option value="english">English</option><option value="">Авто</option></select></div>
  <div class="row"><span id="sourceName">Файл не выбран</span><button id="recognize" class="primary" disabled>Расшифровать</button></div>
+ <small id="speechHint">Для сложной речи выберите «Точный». Этот режим требует больше времени.</small>
  <progress id="progress" max="1" hidden></progress><small id="speechState" role="status"></small>
  <textarea id="transcript" spellcheck="false" aria-label="Текст расшифровки" placeholder="Здесь появится текст с временными метками. Его можно отредактировать."></textarea>
  <div class="row"><button id="copyText" data-icon="paste">Копировать</button><button id="saveText" data-icon="download">Сохранить TXT</button></div>

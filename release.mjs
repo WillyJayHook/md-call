@@ -28,8 +28,8 @@ for(const target of selected.length?selected:targets){
       ...(monterey?{afterPack:async ({appOutDir})=>{
         execFileSync('python3',['build/monterey/verify.py',appOutDir+'/МД Связь.app',arm?'arm64':'x86_64'],{stdio:'inherit'})
       }}:{}),
-      files:['client/*.cjs','client/host.mjs','client/invite.mjs','client/index.html','client/style.css','dist/tray.png','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*'],
-      extraResources:[{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt',...(windows?[]:['md-swap'])]}],
+      files:['client/*.cjs','client/host.mjs','client/invite.mjs','client/index.html','client/style.css','dist/speech-native.cjs','dist/tray.png','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*','dist/whisper-small/**/*'],
+      extraResources:[...(monterey?[]:[{from:'node_modules/onnxruntime-node/bin/napi-v3/'+(windows?'win32/x64':arm?'darwin/arm64':'darwin/x64'),to:'speech'}]),{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt',...(windows?[]:['md-swap'])]}],
       asarUnpack:['**/*.node'],npmRebuild:false,
       artifactName:'MDCall-${version}-'+(monterey?'macOS12-':'')+(windows?'Windows-x64':arm?'Mac-AppleSilicon':'Mac-Intel')+'.${ext}',
       mac:{...(monterey?{minimumSystemVersion:'12.0',signIgnore:['\\.pak$']}:{}),category:'public.app-category.social-networking',identity:'-',hardenedRuntime:false,

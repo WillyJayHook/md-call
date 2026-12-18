@@ -111,7 +111,7 @@ function refresh(){
       if(audio){
         const el=p.isLocal?null:t.attach()
         if(el)document.body.append(el)
-        tiles.set(t,{audio:t.mediaStreamTrack,el,t,pub});continue
+        tiles.set(t,{audio:t.mediaStreamTrack,el,t,pub,label});continue
       }
       const el=document.createElement('article')
       const video=t.attach();video.muted=true;video.autoplay=true

@@ -317,3 +317,6 @@ button.reportLink{background:transparent;color:var(--green);font-size:14px;text-
 #phoneActions button{flex:1;min-height:48px;padding:0 10px}
 #phoneReject{background:#f9e3e1;color:#aa302c}
 #phoneReject:hover{background:#fad3d1}
+#speech .speechOptions{flex-wrap:wrap}
+#speech .speechOptions select{margin:0;max-width:100%}
+#speechHint{display:block;font-size:13px;line-height:1.45;color:var(--muted);margin:8px 0}
