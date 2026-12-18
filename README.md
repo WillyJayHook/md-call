@@ -31,6 +31,7 @@ From 0.6.2, closing the window keeps the app available in the Windows notificati
 | Screen sharing | Several participants can share at once. One participant can share multiple sources. |
 | Chat | Current participants receive encrypted messages and attachments. Files are limited to 10 MiB each and 64 MiB total per client per call. Download before leaving. |
 | Recording | Record locally to WebM with participant consent. A host transfer keeps the same recording open while the recorder stays connected to the app. |
+| Live transcription | During a meeting, open the document icon at bottom left and click **Начать**. Captions are local and delayed. Click them for the transcript and TXT export. Version 0.6.4 and later shows who enabled transcription. |
 | Transcription | Open **Расшифровка** after recording. Choose local Whisper Small (default) or Tiny (fast). For the latest in-app recording, approximate speaker labels use microphone activity. Imported files have no speaker labels. Edit and export TXT. |
 
 ## Run from source

@@ -123,7 +123,10 @@ dialog::backdrop{background:#07171980;backdrop-filter:blur(5px)}
 dialog .row{margin-bottom:18px}
 dialog .icon{margin-right:-8px}
 dialog p,small{font-size:14px;font-weight:400;color:var(--muted);display:block;line-height:1.5}
-select{margin-bottom:18px;font-size:14px}
+select{margin-bottom:18px;font-size:14px;appearance:none;padding-right:38px;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23395954' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center}
+@media(forced-colors:active){select{appearance:auto;background-image:none;padding-right:8px}}
 .opt{align-items:flex-start;margin:18px 0;cursor:pointer}
 .opt input{margin:2px 0;width:17px;height:17px;flex-shrink:0;accent-color:var(--green)}
 small{margin-top:5px;font-size:13px}
@@ -320,3 +323,18 @@ button.reportLink{background:transparent;color:var(--green);font-size:14px;text-
 #speech .speechOptions{flex-wrap:wrap}
 #speech .speechOptions select{margin:0;max-width:100%}
 #speechHint{display:block;font-size:13px;line-height:1.45;color:var(--muted);margin:8px 0}
+
+#liveBox{margin:16px 0;padding:16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-radius:16px;background:#e4f2ee}
+#liveBox>div{flex:1 0 100%}
+#liveBox small{margin-top:4px;line-height:1.35;font-size:13px}
+#liveBox button{margin-left:auto;font-size:14px;flex-shrink:0;min-height:42px}
+#liveBox select{margin:0;flex-shrink:0}
+#liveBox.running button{background:#a93342;color:white}
+#captions{display:flex;align-items:center;gap:12px;background:#1a2c2d;border-radius:14px;margin-top:8px;padding:8px 14px;flex-shrink:0}
+#call #readLive{display:grid;justify-content:stretch;justify-items:start;gap:3px;flex:1;background:transparent;text-align:left;padding:2px;min-width:0}
+#liveStatus{color:var(--mint);font-size:13px}
+#subtitle{line-height:1.35;max-height:2.7em;overflow:auto;overflow-wrap:anywhere;white-space:normal;font-weight:400;user-select:text}
+#call #stopLive{font-size:13px;background:#364647;padding:0 12px;min-height:36px}
+#stopLive svg{width:14px;height:14px;fill:currentColor}
+#speech:has(#liveBox:not([hidden])) #transcript{height:clamp(100px,19vh,210px)}
+#speech:has(#liveBox.running) #transcript{height:clamp(120px,40vh,380px)}

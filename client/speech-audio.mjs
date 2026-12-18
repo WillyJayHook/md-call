@@ -1,19 +1,21 @@
 // 20 ms frames, each linked to its position in the original recording.
 const rate=16000, size=320
-export function speechBuffer(){
+export function speechBuffer(live=false){
+  let voiced=0
   let frames=[],quiet=0,overlap=false,fresh=false
   function take(final){
     let cut=frames.length,gap=0,best=0
     if(!final){
       for(let i=0;i<frames.length;i++){
         gap=frames[i].voice?0:gap+1
-        if(i>=1000&&gap>=10&&gap>=best){cut=i+1-Math.floor(gap/2);best=gap}
+        if(i>=(live?260:1000)&&gap>=10&&gap>=best){cut=i+1-Math.floor(gap/2);best=gap}
       }
     }
     const group=frames.slice(0,cut),shared=overlap
     overlap=!final&&!best
     frames=frames.slice(cut-(overlap?75:0))
-    fresh=frames.slice(overlap?75:0).some(f=>f.voice)
+    voiced=frames.slice(overlap?75:0).filter(f=>f.voice).length
+    fresh=voiced>0
     const audio=new Float32Array(group.length*size)
     const levels=group.filter(f=>f.voice).map(f=>f.rms).sort((a,b)=>a-b)
     const gain=Math.min(16,.105/(levels[Math.floor(levels.length*.9)]||.105))
@@ -26,7 +28,7 @@ export function speechBuffer(){
     return {audio,start:times[0],end,timeAt,shared}
   }
   return {
-    *push(samples,start){
+    *push(samples,start,backlog=false){
       const block=[]
       for(let i=0;i<samples.length;i+=size){
         const part=samples.subarray(i,i+size)
@@ -39,15 +41,18 @@ export function speechBuffer(){
       const threshold=Math.max(.00042,Math.min(.004,floor*2.7,levels[Math.floor(levels.length*.9)]*.45))
       for(const f of block){
         f.voice=f.rms>=threshold
-        if(f.voice){quiet=0;fresh=true}else quiet++
+        if(f.voice){quiet=0;fresh=true;voiced++}else quiet++
         // Keep both edges of pauses but skip long stretches of silence.
         if(quiet>20&&!fresh&&!overlap&&frames.length>=20)frames.shift()
         else if(quiet>40)frames.splice(frames.length-20,1)
         frames.push(f)
-        if(frames.length>=1400)yield take(false)
+        if(live&&quiet>=32&&voiced>=14&&(!backlog||frames.length>=850)){
+          yield take(true)
+          quiet=0
+        }else if(frames.length>=(live?(backlog?1050:450):1400))yield take(false)
       }
     },
-    finish(){if(fresh)return take(true)}
+    finish(){if(fresh&&(!live||voiced>=8))return take(true)}
   }
 }
 const clean=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'')

@@ -1,3 +1,4 @@
+import {liveWindows} from './live-speech.js'
 import {speechBuffer,mergeText,speakerAt} from './speech-audio.mjs'
 import {recordingTurns} from './record.js'
 import {Input,ALL_FORMATS,BlobSource,CustomSource,AudioBufferSink} from 'mediabunny'
@@ -53,7 +54,7 @@ async function* windows(input,job){
   const final=queue.finish()
   if(final)yield {...final,duration}
 }
-export function speech(){
+export function speech({meeting,sources,notice}){
   let selected,last,job,outputName='meeting',edited=false
   const state=text=>$('speechState').textContent=text
   const quality=$('speechQuality')
@@ -74,7 +75,8 @@ export function speech(){
     $('recent').hidden=!last
     if(last&&!job&&!selected)select(last)
   }
-  $('speechOpen').onclick=$('inSpeech').onclick=()=>{
+  $('speechOpen').onclick=$('inSpeech').onclick=$('readLive').onclick=()=>{
+    controls()
     $('speech').showModal()
     recent().catch(()=>state('Выберите файл вручную'))
   }
@@ -99,27 +101,60 @@ export function speech(){
       }
     }catch{state('Выберите другое имя файла или другую папку')}
   }
+  const liveQuality=$('liveQuality')
+  liveQuality.value=localStorage.getItem('liveQuality')==='small'?'small':'tiny'
+  liveQuality.onchange=()=>{localStorage.setItem('liveQuality',liveQuality.value);controls()}
+  const active=()=>!!job?.live&&!job.stopping
+  function controls(){
+    const live=!!job?.live
+    $('liveBox').hidden=!live&&!meeting()
+    $('liveBox').classList.toggle('running',live)
+    $('fileOptions').hidden=live
+    liveQuality.disabled=$('liveLang').disabled=!!job
+    $('liveToggle').disabled=!!job&&!live
+    $('liveToggle').textContent=live?(job.stopping?'Отменить обработку':'Остановить'):'Начать'
+    $('liveHint').textContent=live?(job.stopping?'Обрабатываем последние фразы. При отмене они не попадут в текст.':'Текст виден только вам. Подписи участников приблизительны.'):
+      liveQuality.value==='small'?'Точный режим может отставать от разговора. В версии 0.6.4 и новее участники увидят индикатор.':
+      'Без записи файла. В версии 0.6.4 и новее участники увидят индикатор.'
+    $('captions').hidden=!active()
+    $('inSpeech').classList.toggle('active',active())
+  }
+  function stopLive(){
+    if(!active())return
+    job.stopping=true
+    job.endInput?.()
+    job.participant?.setAttributes({transcribing:'0'}).catch(()=>{})
+    controls()
+    state('Завершаем расшифровку…')
+  }
   function mark(running){
+    controls()
     for(const id of ['lang','speechQuality','recent','openFile','saveText','copyText'])$(id).disabled=running
     for(const id of ['speechOpen','inSpeech'])$(id).classList.toggle('processing',running)
     text.readOnly=running;$('progress').hidden=!running
     $('recognize').textContent=running?'Отменить':'Расшифровать'
   }
-  $('recognize').onclick=async()=>{
+  $('stopLive').onclick=stopLive
+  $('liveToggle').onclick=()=>active()?stopLive():recognize(true)
+  $('recognize').onclick=()=>recognize(false)
+  async function recognize(live){
     if(job){
+      if(live!==job.live)return
       job.cancelled=true;desktop.speechRun(null).catch(()=>{});job.worker?.terminate();job.reject?.(Error('Отменено'))
       job.input?.dispose()
       return
     }
-    if(!selected||edited&&!confirm('Заменить несохранённый текст новой расшифровкой?'))return
-    const current=job={cancelled:false}
+    if((live?!meeting():!selected)||edited&&!confirm('Заменить несохранённый текст новой расшифровкой?'))return
+    const current=job={cancelled:false,live}
+    $('subtitle').textContent=''
+    $('liveStatus').textContent='Подключаем расшифровку…'
     text.value='';edited=false;mark(true)
-    outputName=selected.name.replace(/\.[^.]+$/,'')+'-текст'
+    outputName=live?'Встреча-'+Date.now():selected.name.replace(/\.[^.]+$/,'')+'-текст'
     state('Запуск Whisper на этом компьютере…')
     $('progress').removeAttribute('value')
     try{
-      const options={language:$('lang').value||undefined,quality:quality.value}
-      const turns=recordingTurns(selected.id)
+      const options={language:$(live?'liveLang':'lang').value||undefined,quality:live?liveQuality.value:quality.value}
+      const turns=live?[]:recordingTurns(selected.id)
       let previous='',previousLine='',repeat=0,lastTime=0
       async function run(audio){
         if(!current.worker){
@@ -138,12 +173,32 @@ export function speech(){
           worker.postMessage({...options,audio},[audio.buffer])
         })
       }
-      const input=current.input=new Input({formats:ALL_FORMATS,source:sourceFor(selected)})
-      state('Чтение звуковой дорожки…')
-      for await(const {audio,start,end,duration,timeAt,shared} of windows(input,current)){
+      let stream
+      if(live){
+        const r=meeting()
+        current.onProblem=()=>{stopLive();notice(current.problem)}
+        current.participant=r.localParticipant
+        await current.participant.setAttributes({transcribing:'1'})
+        if(current.stopping||meeting()!==r)return
+        stream=liveWindows(current,sources,turns,()=>{
+          $('speech').close()
+          $('liveStatus').textContent='Расшифровка включена · Ждём речь'
+          state('Слушаем встречу…')
+        })
+      }else{
+        const input=current.input=new Input({formats:ALL_FORMATS,source:sourceFor(selected)})
+        state('Чтение звуковой дорожки…')
+        stream=windows(input,current)
+      }
+      for await(const {audio,start,end,duration,timeAt,shared} of stream){
         if(current.cancelled)break
-        $('progress').value=Math.min(1,start/duration)
-        state('Распознавание · '+stamp(start)+' из '+stamp(duration))
+        if(live){
+          $('liveStatus').textContent=current.lag>4?'Расшифровка · Задержка '+current.lag+' с':'Распознаём речь…'
+          if(!current.stopping)state('Расшифровка идёт · '+stamp(end))
+        }else{
+          $('progress').value=Math.min(1,start/duration)
+          state('Распознавание · '+stamp(start)+' из '+stamp(duration))
+        }
         const {chunks,text:plain}=await run(audio)
         const segments=chunks?.length?chunks:[{text:plain}]
         let boundary=shared
@@ -169,20 +224,40 @@ export function speech(){
         }
         if(lines.length)text.value+=lines.join('\n')+'\n'
         text.scrollTop=text.scrollHeight
-        $('progress').value=Math.min(1,end/duration)
+        if(live)while(turns.length&&turns[0].end<end-2)turns.shift()
+        if(live){
+          if(lines.length){
+            $('saveText').disabled=$('copyText').disabled=false
+            $('subtitle').textContent=lines.map(line=>line.slice(11)).join(' ')
+            $('subtitle').scrollTop=$('subtitle').scrollHeight
+          }
+          $('liveStatus').textContent='Расшифровка · Открыть текст'
+        }else $('progress').value=Math.min(1,end/duration)
       }
-      state(current.cancelled?'Остановлено':text.value?'Готово. Проверьте текст перед сохранением.':'Речь не обнаружена')
+      state(current.problem|| (current.cancelled?'Остановлено':text.value?'Готово. Проверьте текст перед сохранением.':'Речь не обнаружена'))
+      if(live)notice(current.problem||(text.value?'Текст доступен в разделе «Расшифровка»':'Речь не обнаружена'))
     }catch(e){
       if(!current.cancelled)console.warn('Whisper: transcription failed')
-      state(current.cancelled?'Остановлено':'Не удалось распознать запись. Проверьте формат файла или попробуйте быстрый режим.')
+      if(live){
+        const message=current.cancelled||current.stopping?'Расшифровка остановлена':'Не удалось расшифровать разговор. Попробуйте ещё раз.'
+        state(message);notice(message)
+      }else state(current.cancelled?'Остановлено':'Не удалось распознать запись. Проверьте формат файла или попробуйте быстрый режим.')
     }finally{
+      if(active())current.participant?.setAttributes({transcribing:'0'}).catch(()=>{})
       desktop.speechRun(null).catch(()=>{})
       current.worker?.terminate();current.input?.dispose()
       job=null;mark(false);edited=!!text.value
     }
   }
-  return async()=>{
-    await recent()
-    if(!job&&last)select(last)
+  return {
+    active,stopLive,
+    bind(r){
+      if(active())job.participant=r.localParticipant
+      controls()
+    },
+    async recordingReady(){
+      await recent()
+      if(!job&&last)select(last)
+    }
   }
 }

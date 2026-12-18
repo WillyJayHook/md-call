@@ -41,3 +41,27 @@ test('Speaker labels require measured activity and handle changes and overlap',(
   assert.equal(speakerAt(list,1,4),'Несколько участников')
   assert.equal(speakerAt([],0,5),'')
 })
+
+test('Live transcription emits phrases during a call and flushes the last words',()=>{
+  const q=speechBuffer(true)
+  assert.deepEqual([...q.push(samples(3),0)],[])
+  assert.deepEqual([...q.push(samples(2,.05),3)],[])
+  const [phrase]=[...q.push(samples(1),5)]
+  assert(phrase.start>=2.59&&phrase.start<3)
+  assert(phrase.end>=5.6&&phrase.end<6)
+  assert.equal(phrase.shared,false)
+  assert.deepEqual([...q.push(samples(1,.02),6)],[])
+  assert(q.finish().start>=5.6)
+  assert.equal(q.finish(),undefined)
+})
+test('Live continuous speech produces bounded overlapping captions and silence stays empty',()=>{
+  const q=speechBuffer(true)
+  const chunks=[...q.push(samples(20,.04),0)]
+  assert.equal(chunks.length,2)
+  assert.equal(chunks[0].end,9)
+  assert.equal(chunks[1].start,7.5)
+  assert(chunks[1].shared)
+  const silent=speechBuffer(true)
+  assert.deepEqual([...silent.push(samples(45),0)],[])
+  assert.equal(silent.finish(),undefined)
+})

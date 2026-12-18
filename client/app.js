@@ -36,7 +36,7 @@ setup(button)
 diagnostics()
 profile()
 const conversation=chat(notice,refresh)
-const recordingReady=speech()
+const transcription=speech({meeting:()=>room,sources:()=>recordedSources(tiles),notice})
 let privateId
 calendar(event=>enter(event.own,event).catch(e=>{
   $('error').textContent=explain(e);$('error').hidden=false
@@ -79,7 +79,9 @@ function refresh(){
   $('roster').replaceChildren()
   $('share').classList.toggle('active',!!$('sources').childElementCount)
   const recording=people.filter(p=>p.attributes.recording==='1').map(p=>p.name)
-  $('recorders').textContent=recording.length?'● Ведут запись · '+recording.join(', '):''
+  const captions=people.filter(p=>p.attributes.transcribing==='1').map(p=>p.name||'Гость')
+  $('recorders').textContent=[recording.length?'● Ведут запись · '+recording.join(', '):'',
+    captions.length?'Расшифровка · '+captions.join(', '):''].filter(Boolean).join('   /   ')
   for(const id of ['mic','cam'])toggle(id,hasSource(id))
   const visible=new Set()
   for(const p of people){
@@ -492,6 +494,8 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
     trace('room','connected')
     setTimeout(()=>{if(room===r)traceMedia(r)},2000)
     room=r;worker=w;currentRoute=route;viaCommunity=!!community
+    transcription.bind(r)
+    if(transcription.active())r.localParticipant.setAttributes({transcribing:'1'}).catch(()=>transcription.stopLive())
     if(!previous)invite=create||byId?routedInvite(value,route):value.trim()
     privateId=id
     $('meetingId').hidden=!id
@@ -604,10 +608,12 @@ async function connect(value,create=false,destination=null,byId=false,mode='auto
   }finally{joining=false;$('join').disabled=false;$('create').disabled=!ip}
 }
 async function leave(reason){
+  transcription.stopLive()
   trace('room','left')
   changedAt=0
   team?.close();team=null
   const r=room;room=null;invite=null;currentRoute=null;privateId=null
+  transcription.bind(null)
   $('meetingId').title='';$('insideId').textContent='';conversation.reset()
   await stop()
   closeSources()
@@ -694,7 +700,7 @@ async function stop(){
   const finish=stopRecording;stopRecording=null
   if(finish){
     await finish()
-    await recordingReady().catch(()=>{})
+    await transcription.recordingReady().catch(()=>{})
     if(room)notice('Запись сохранена. Откройте «Расшифровка» внизу слева.')
   }
   recording(false)

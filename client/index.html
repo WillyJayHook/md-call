@@ -68,8 +68,12 @@
   </aside>
  </div>
  <div id="sources"></div>
+ <div id="captions" hidden>
+  <button id="readLive" title="Открыть текст расшифровки"><span id="liveStatus"></span><span id="subtitle" aria-live="polite"></span></button>
+  <button id="stopLive" data-icon="stop">Остановить</button>
+ </div>
  <footer>
-  <div class="leftTools"><button id="inSpeech" class="icon" data-icon="transcript" aria-label="Расшифровка" title="Расшифровка записей"></button><button id="security" class="icon" data-icon="shield" title="Проверить шифрование" aria-label="Проверить шифрование"></button></div>
+  <div class="leftTools"><button id="inSpeech" class="icon" data-icon="transcript" aria-label="Расшифровка" title="Расшифровка встречи и записей"></button><button id="security" class="icon" data-icon="shield" title="Проверить шифрование" aria-label="Проверить шифрование"></button></div>
   <div class="tools">
    <button id="mic"></button><button id="cam"></button>
    <button id="react" data-icon="smile" aria-haspopup="dialog">Реакции</button>
@@ -105,14 +109,22 @@
  <small id="eventError" role="alert"></small><button class="primary" id="saveEvent">Сохранить</button>
 </dialog>
 <dialog id="speech">
- <div class="row"><h2>Расшифровка записи</h2><button class="icon close" data-icon="close" aria-label="Свернуть"></button></div>
+ <div class="row"><h2>Расшифровка</h2><button class="icon close" data-icon="close" aria-label="Свернуть"></button></div>
  <p>Whisper работает на этом компьютере. Звук остаётся у вас.</p>
+ <div id="liveBox" hidden>
+  <div><strong>Во время разговора</strong><small id="liveHint">Без записи файла. В версии 0.6.4 и новее участники увидят индикатор.</small></div>
+  <select id="liveQuality" aria-label="Режим во время разговора"><option value="tiny">Быстрый · Tiny</option><option value="small">Точный · Small</option></select>
+  <select id="liveLang" aria-label="Язык разговора"><option value="russian">Русский</option><option value="english">English</option><option value="">Авто</option></select>
+  <button class="primary" id="liveToggle">Начать</button>
+ </div>
+ <div id="fileOptions">
  <input id="mediaFile" type="file" accept="audio/*,video/webm,video/mp4,.webm,.m4a,.wav,.mp3" hidden>
  <div class="speechOptions"><button id="openFile" data-icon="file">Выбрать файл</button><button id="recent" hidden>Последняя запись</button>
  <select id="speechQuality" aria-label="Режим распознавания"><option value="small">Точный · Small</option><option value="tiny">Быстрый · Tiny</option></select>
  <select id="lang" aria-label="Язык"><option value="russian">Русский</option><option value="english">English</option><option value="">Авто</option></select></div>
  <div class="row"><span id="sourceName">Файл не выбран</span><button id="recognize" class="primary" disabled>Расшифровать</button></div>
  <small id="speechHint">Для сложной речи выберите «Точный». Этот режим требует больше времени.</small>
+ </div>
  <progress id="progress" max="1" hidden></progress><small id="speechState" role="status"></small>
  <textarea id="transcript" spellcheck="false" aria-label="Текст расшифровки" placeholder="Здесь появится текст с временными метками. Его можно отредактировать."></textarea>
  <div class="row"><button id="copyText" data-icon="paste">Копировать</button><button id="saveText" data-icon="download">Сохранить TXT</button></div>

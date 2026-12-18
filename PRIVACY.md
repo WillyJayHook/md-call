@@ -1,6 +1,6 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.6.3 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.6.4 preview. You can use local recording transcription without joining a call.
 
 ## Optional organization and recurring rooms
 
@@ -23,6 +23,7 @@ The app keeps up to 500 connection events in memory per window until you clear t
 - The app remembers your display name and optional photo in local browser storage. Edit the profile to change the name or remove the photo. The local calendar stores meeting titles, dates and private IDs using Electron safeStorage. Delete individual events in the calendar.
 - The meeting ID, short link and full link each grant access to the meeting. Clipboard history and OS clipboard sync may retain invitations or copied transcripts.
 - The chat holds messages and attachments in memory during the meeting. Files you save remain on disk. Other participants may save or forward what they receive.
+- Live transcription is off by default. When you start it, a participant attribute signals this to the meeting, including the host. Clients from 0.6.4 show the indicator. Inform participants before starting. The client processes active local microphone and decrypted meeting audio in memory, estimates speaker names from microphone activity and displays the text only on your computer. It does not create an audio or video file unless you separately record the call. Minimizing or hiding the meeting keeps transcription running. Stopping or leaving ends capture, with queued speech processed locally. The transcript remains available in the app until replaced or you quit. Copies and exported text may contain names.
 - Recording saves a WebM file locally. Whisper Small and Tiny process audio locally. The app remembers the model preference on the device. While recording, the app estimates active microphones and keeps their display names and time intervals in memory for the latest recording until replacement or restart. This timeline is not written into the WebM. Speaker labels may appear in copied or exported text. Imported recordings have no associated timeline. The transcription feature does not upload the recording. Exported text and recordings stay in the folder you choose until you remove them. Seek permission before recording.
 - Use Windows Settings → Apps → Installed apps to uninstall the client, or quit and move the macOS app to Trash. Uninstalling may leave profile data and saved files behind. Remove those separately if needed.
 
