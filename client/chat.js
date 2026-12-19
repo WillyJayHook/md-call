@@ -42,7 +42,7 @@ export function chat(notice,refresh){
     const available=!!active?.r.remoteParticipants.size
     $('send').disabled=!available||!!active?.sending
     $('attach').disabled=!available||!!upload
-    $('draft').placeholder=available?'Сообщение…':'Дождитесь подключения участников…'
+    $('draft').placeholder=available?'Сообщение…':'Ждём участников…'
   }
   function updateCount(){
     $('unread').hidden=unread===0;$('unread').textContent=unread>99?'99+':String(unread)
@@ -200,6 +200,7 @@ export function chat(notice,refresh){
     const draft=$('draft'),text=draft.value.trim(),ctx=active
     if(!text||!ctx)return
     if(!ctx.r.remoteParticipants.size)return notice('Во встрече пока нет других участников')
+    draft.focus()
     ctx.sending=true;recipients()
     try{
       await deliver(ctx,{type:'text',id:crypto.randomUUID(),text})
@@ -207,7 +208,10 @@ export function chat(notice,refresh){
       entry('',true).textContent=text
       if(draft.value.trim()===text)draft.value=''
     }catch{notice('Не все участники подтвердили получение сообщения.')}
-    finally{$('send').disabled=false;draft.focus()}
+    finally{
+      ctx.sending=false
+      if(ctx===active)recipients()
+    }
   }
   $('draft').onkeydown=e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}

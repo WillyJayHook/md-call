@@ -1,6 +1,6 @@
 # Privacy policy for MD Call (МД Связь)
 
-This policy describes the desktop client and its default meeting services. It applies to the 0.6.4 preview. You can use local recording transcription without joining a call.
+This policy describes the desktop client and its default meeting services. It applies to the 0.6.5 preview. You can use local recording transcription without joining a call.
 
 ## Optional organization and recurring rooms
 

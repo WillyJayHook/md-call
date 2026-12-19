@@ -243,8 +243,12 @@ textarea{font:inherit;resize:none;outline-offset:1px}
 #chat .icon{background:transparent;width:34px;min-height:34px}
 #chat .icon:hover{background:#ffffff12}
 #upload{justify-content:space-between;font-size:13px;color:var(--mint)}
-.compose{background:#101819;border:1px solid #3b5050;border-radius:14px;padding:7px;gap:4px}
-#draft{width:0;flex:1;color:white;font-size:14px;background:none;border:0;min-height:44px}
+.compose{background:#101819;border:1px solid #3b5050;border-radius:14px;padding:7px;gap:6px;align-items:flex-end}
+.compose:focus-within{border-color:#65cbb4;box-shadow:0 0 0 3px #65cbb41f}
+#draft{field-sizing:content;min-width:0;flex:1;color:white;caret-color:var(--mint);font-size:14px;line-height:20px;
+ background:none;border:0;outline:none;padding:7px 2px;min-height:34px;max-height:min(114px,20vh);overflow-y:auto;overflow-wrap:anywhere}
+#draft::placeholder{color:#a5b8b5}
+@media(forced-colors:active){.compose:focus-within{outline:2px solid Highlight}}
 #chat #send{background:var(--mint);color:#103731}
 #chatOpen[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--mint)}
 @media(max-width:940px){

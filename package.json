@@ -1,6 +1,6 @@
 {
   "name": "md-call",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": true,
   "dependencies": {
     "hyperdht": "^6.37.0",
