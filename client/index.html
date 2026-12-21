@@ -111,6 +111,9 @@
 <dialog id="speech">
  <div class="row"><h2>Расшифровка</h2><button class="icon close" data-icon="close" aria-label="Свернуть"></button></div>
  <p>Whisper работает на этом компьютере. Звук остаётся у вас.</p>
+ <div id="smallModel" class="row" hidden>
+  <small id="modelHint" role="status"></small><button id="getSmall" class="primary">Скачать Small</button>
+ </div>
  <div id="liveBox" hidden>
   <div><strong>Во время разговора</strong><small id="liveHint">Без записи файла. В версии 0.6.4 и новее участники увидят индикатор.</small></div>
   <select id="liveQuality" aria-label="Режим во время разговора"><option value="tiny">Быстрый · Tiny</option><option value="small">Точный · Small</option></select>
@@ -120,7 +123,7 @@
  <div id="fileOptions">
  <input id="mediaFile" type="file" accept="audio/*,video/webm,video/mp4,.webm,.m4a,.wav,.mp3" hidden>
  <div class="speechOptions"><button id="openFile" data-icon="file">Выбрать файл</button><button id="recent" hidden>Последняя запись</button>
- <select id="speechQuality" aria-label="Режим распознавания"><option value="small">Точный · Small</option><option value="tiny">Быстрый · Tiny</option></select>
+ <select id="speechQuality" aria-label="Режим распознавания"><option value="tiny">Быстрый · Tiny</option><option value="small">Точный · Small</option></select>
  <select id="lang" aria-label="Язык"><option value="russian">Русский</option><option value="english">English</option><option value="">Авто</option></select></div>
  <div class="row"><span id="sourceName">Файл не выбран</span><button id="recognize" class="primary" disabled>Расшифровать</button></div>
  <small id="speechHint">Для сложной речи выберите «Точный». Этот режим требует больше времени.</small>

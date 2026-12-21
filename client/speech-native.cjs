@@ -1,6 +1,6 @@
 const {env,pipeline}=require('@huggingface/transformers')
 env.allowRemoteModels=false
-env.localModelPath=__dirname+'/'
+env.localModelPath=process.argv[3]+'/'
 env.useFSCache=false
 let model
 process.parentPort.on('message',async({data:{audio,quality,language}})=>{

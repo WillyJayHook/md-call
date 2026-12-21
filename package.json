@@ -1,10 +1,9 @@
 {
   "name": "md-call",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "private": true,
   "dependencies": {
     "hyperdht": "^6.37.0",
-    "livekit-client": "^2.26.3",
     "livekit-server-sdk": "^2.20.2",
     "selfsigned": "^5.5.0"
   },
@@ -33,6 +32,7 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "livekit-client": "^2.26.3",
     "lucide": "^1.93.0",
     "mediabunny": "^1.66.8"
   },

@@ -15,6 +15,7 @@ for(const target of selected.length?selected:targets){
   const windows=target.startsWith('windows')
   if(monterey&&windows)throw Error('Monterey is macOS only')
   const arm=target.endsWith('arm64')
+  const nativeTarget=windows?'win32-x64':arm?'darwin-arm64':'darwin-x64'
   execFileSync(process.execPath,['build-host.mjs',target],{stdio:'inherit',env:monterey?
     {...process.env,GOTOOLCHAIN:'go1.26.12',MACOSX_DEPLOYMENT_TARGET:'12.0'}:process.env})
   if(!windows)execFileSync('xcrun',['clang','-arch',arm?'arm64':'x86_64','-mmacosx-version-min=12.0',
@@ -28,7 +29,11 @@ for(const target of selected.length?selected:targets){
       ...(monterey?{afterPack:async ({appOutDir})=>{
         execFileSync('python3',['build/monterey/verify.py',appOutDir+'/МД Связь.app',arm?'arm64':'x86_64'],{stdio:'inherit'})
       }}:{}),
-      files:['client/*.cjs','client/host.mjs','client/invite.mjs','client/index.html','client/style.css','dist/speech-native.cjs','dist/tray.png','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*','dist/whisper-small/**/*'],
+      electronLanguages:['ru','en-US'],
+      files:['client/*.cjs','client/host.mjs','client/invite.mjs','client/index.html','client/style.css',
+        'dist/speech-native.cjs','dist/tray.png','dist/*.js','dist/*.mjs','dist/*.wasm','dist/whisper/**/*','dist/whisper-small.json',
+        ...(process.env.MD_BUNDLE_SMALL==='1'?['dist/whisper-small/**/*']:[]),
+        '!node_modules/**/prebuilds/!('+nativeTarget+')/**/*','!node_modules/**/*.{bare,map,d.ts}'],
       extraResources:[...(monterey?[]:[{from:'node_modules/onnxruntime-node/bin/napi-v3/'+(windows?'win32/x64':arm?'darwin/arm64':'darwin/x64'),to:'speech'}]),{from:'build/notices',to:'notices'},{from:'.local/release/'+target,to:'bin',filter:['livekit-server*','LICENSE-LiveKit.txt',...(windows?[]:['md-swap'])]}],
       asarUnpack:['**/*.node'],npmRebuild:false,
       artifactName:'MDCall-${version}-'+(monterey?'macOS12-':'')+(windows?'Windows-x64':arm?'Mac-AppleSilicon':'Mac-Intel')+'.${ext}',

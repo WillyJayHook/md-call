@@ -217,6 +217,8 @@ body:has(#lobby[aria-busy=true]) #elapsed{display:none}
 #events button:last-child{margin-left:auto}
 #calHint{margin-bottom:0}
 #speech{width:min(680px,92vw)}
+#smallModel{background:#e4f2ee;padding:10px 14px;border-radius:12px}
+#smallModel small{margin:0;flex:1}
 #speech select{margin:0 0 0 auto;width:auto;height:42px}
 #speech .speechOptions{margin:18px 0}
 #sourceName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:14px}

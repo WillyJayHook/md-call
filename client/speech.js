@@ -58,17 +58,17 @@ export function speech({meeting,sources,notice}){
   let selected,last,job,outputName='meeting',edited=false
   const state=text=>$('speechState').textContent=text
   const quality=$('speechQuality')
-  quality.value=localStorage.getItem('speechQuality')==='tiny'?'tiny':'small'
+  quality.value=localStorage.getItem('speechQuality')==='small'?'small':'tiny'
   function hint(){
     const mode=quality.value==='small'?'Точный режим требует больше времени.':'Быстрый режим может чаще ошибаться.'
     $('speechHint').textContent=mode+(recordingTurns(selected?.id).length?' Имена по активности микрофонов приблизительны.':'')
   }
-  quality.onchange=()=>{localStorage.setItem('speechQuality',quality.value);hint()}
+  quality.onchange=()=>{localStorage.setItem('speechQuality',quality.value);hint();controls()}
   hint()
   const select=file=>{
     selected=file;hint()
     $('sourceName').textContent=file.name
-    $('recognize').disabled=false
+    controls()
   }
   const recent=async()=>{
     last=await desktop.lastRecording()
@@ -78,6 +78,7 @@ export function speech({meeting,sources,notice}){
   $('speechOpen').onclick=$('inSpeech').onclick=$('readLive').onclick=()=>{
     controls()
     $('speech').showModal()
+    if(smallRoot===undefined&&!checking)prepareModel(false)
     recent().catch(()=>state('Выберите файл вручную'))
   }
   $('recent').onclick=()=>select(last)
@@ -104,6 +105,32 @@ export function speech({meeting,sources,notice}){
   const liveQuality=$('liveQuality')
   liveQuality.value=localStorage.getItem('liveQuality')==='small'?'small':'tiny'
   liveQuality.onchange=()=>{localStorage.setItem('liveQuality',liveQuality.value);controls()}
+  let smallRoot,checking=false,downloading=false,cancelling=false
+  const modelHint=$('modelHint')
+  const prompt='Для точного режима один раз скачайте модель с Hugging Face (252 МБ).'
+  window.watchSpeechProgress(n=>{modelHint.textContent='Загрузка Whisper Small · '+n+'%'})
+  $('getSmall').onclick=()=>{
+    if(!downloading)return prepareModel(true)
+    cancelling=true
+    desktop.speechModel('cancel').catch(()=>{})
+  }
+  async function prepareModel(download){
+    checking=!download
+    downloading=download
+    cancelling=false
+    modelHint.textContent=download?'Загрузка Whisper Small…':'Проверяем модель…'
+    controls()
+    try{
+      smallRoot=await desktop.speechModel(download?'download':'status')
+      modelHint.textContent=prompt
+    }catch{
+      smallRoot=null
+      modelHint.textContent=cancelling?prompt:'Не удалось загрузить Small. Повторите попытку или выберите «Быстрый».'
+    }finally{
+      checking=downloading=false
+      controls()
+    }
+  }
   const active=()=>!!job?.live&&!job.stopping
   function controls(){
     const live=!!job?.live
@@ -111,7 +138,13 @@ export function speech({meeting,sources,notice}){
     $('liveBox').classList.toggle('running',live)
     $('fileOptions').hidden=live
     liveQuality.disabled=$('liveLang').disabled=!!job
-    $('liveToggle').disabled=!!job&&!live
+    const needFile=quality.value==='small'&&!smallRoot
+    const needLive=liveQuality.value==='small'&&!smallRoot
+    $('smallModel').hidden=!downloading&&(!!job||!(needFile||needLive&&meeting()))
+    $('getSmall').disabled=checking
+    $('getSmall').textContent=downloading?'Отменить':'Скачать Small'
+    $('recognize').disabled=!job&&(!selected||needFile)
+    $('liveToggle').disabled=job?!live:needLive
     $('liveToggle').textContent=live?(job.stopping?'Отменить обработку':'Остановить'):'Начать'
     $('liveHint').textContent=live?(job.stopping?'Обрабатываем последние фразы. При отмене они не попадут в текст.':'Текст виден только вам. Подписи участников приблизительны.'):
       liveQuality.value==='small'?'Точный режим может отставать от разговора. В версии 0.6.4 и новее участники увидят индикатор.':
@@ -170,7 +203,7 @@ export function speech({meeting,sources,notice}){
           current.reject=reject
           worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
           worker.onerror=()=>reject(Error('Whisper недоступен'))
-          worker.postMessage({...options,audio},[audio.buffer])
+          worker.postMessage({...options,audio,smallRoot},[audio.buffer])
         })
       }
       let stream

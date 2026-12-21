@@ -32,7 +32,7 @@ From 0.6.2, closing the window keeps the app available in the Windows notificati
 | Chat | Current participants receive encrypted messages and attachments. Files are limited to 10 MiB each and 64 MiB total per client per call. Download before leaving. |
 | Recording | Record locally to WebM with participant consent. A host transfer keeps the same recording open while the recorder stays connected to the app. |
 | Live transcription | During a meeting, open the document icon at bottom left and click **Начать**. Captions are local and delayed. Click them for the transcript and TXT export. Version 0.6.4 and later shows who enabled transcription. |
-| Transcription | Open **Расшифровка** after recording. Choose local Whisper Small (default) or Tiny (fast). For the latest in-app recording, approximate speaker labels use microphone activity. Imported files have no speaker labels. Edit and export TXT. |
+| Transcription | Open **Расшифровка** after recording. Tiny works offline by default. For higher accuracy, select Small and click **Скачать Small** once (252 MB). For the latest in-app recording, approximate speaker labels use microphone activity. Imported files have no speaker labels. Edit and export TXT. |
 
 ## Run from source
 
@@ -44,7 +44,7 @@ npm run build:host
 npm start
 ```
 
-The build downloads the pinned LiveKit Go module and checks the Whisper files against SHA-256 digests for [Tiny](build/speech/SHA256.txt) and [Small](build/speech/small-SHA256.txt). The desktop app does not download the speech model at runtime. Native host builds require the corresponding operating system and architecture.
+The build downloads the pinned LiveKit Go module and verifies [Whisper Tiny](build/speech/SHA256.txt) using SHA-256. The client downloads [Small](build/speech/small-SHA256.txt) from Hugging Face only on request, verifies each file and caches it for offline use. Set `MD_BUNDLE_SMALL=1` when building to include both models for fully offline installation. Native host builds require the corresponding operating system and architecture.
 
 ## Test and package
 
